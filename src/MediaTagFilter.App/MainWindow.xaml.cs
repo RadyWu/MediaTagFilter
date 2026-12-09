@@ -5,8 +5,6 @@ namespace MediaTagFilter;
 
 public partial class MainWindow : Window
 {
-    private const double CellWidth = 156;
-
     private readonly TagStore _store;
     private readonly ThumbnailQueue _thumbnails;
     private readonly HashSet<string> _directoryFilter = new(StringComparer.Ordinal);
@@ -24,6 +22,8 @@ public partial class MainWindow : Window
     private int _browseGeneration;
     private int _columns = -1;
     private int _fileAnchor = -1;
+
+    public ThumbnailLayout Thumbnails { get; } = new();
 
     private enum Page
     {

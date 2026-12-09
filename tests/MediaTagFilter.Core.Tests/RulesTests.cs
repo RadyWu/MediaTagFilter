@@ -63,7 +63,7 @@ public sealed class RulesTests
     {
         var root = FindRepositoryRoot();
         var props = File.ReadAllText(System.IO.Path.Combine(root, "Directory.Build.props"));
-        Assert.Contains("<Version>0.1.1</Version>", props);
+        Assert.Contains("<Version>0.1.2</Version>", props);
 
         foreach (var project in Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
         {
@@ -72,7 +72,7 @@ public sealed class RulesTests
         }
 
         var changelog = File.ReadAllText(System.IO.Path.Combine(root, "CHANGELOG.md"));
-        Assert.Contains("## [0.1.1]", changelog);
+        Assert.Contains("## [0.1.2]", changelog);
     }
 
     private static string FindRepositoryRoot()

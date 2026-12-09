@@ -364,7 +364,8 @@ public partial class MainWindow
         var width = FileListHost.ActualWidth;
         if (width <= 0)
             width = 640;
-        var columns = RowLayout.ColumnsForWidth(Math.Max(CellWidth, width - SystemParameters.VerticalScrollBarWidth), CellWidth);
+        var cell = Thumbnails.CellWidth;
+        var columns = RowLayout.ColumnsForWidth(Math.Max(cell, width - SystemParameters.VerticalScrollBarWidth), cell);
         if (columns == _columns && FileList.ItemsSource != null)
             return;
 
@@ -376,9 +377,29 @@ public partial class MainWindow
 
     private void FileListHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var columns = RowLayout.ColumnsForWidth(Math.Max(CellWidth, e.NewSize.Width - SystemParameters.VerticalScrollBarWidth), CellWidth);
+        var cell = Thumbnails.CellWidth;
+        var columns = RowLayout.ColumnsForWidth(Math.Max(cell, e.NewSize.Width - SystemParameters.VerticalScrollBarWidth), cell);
         if (columns != _columns)
             Reflow();
+    }
+
+    private void ThumbSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (FileListHost == null)
+            return;
+        Thumbnails.SetSize(e.NewValue);
+        _columns = -1;
+        Reflow();
+    }
+
+    private void FileListHost_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            return;
+
+        e.Handled = true;
+        var step = e.Delta > 0 ? 16 : -16;
+        ThumbSizeSlider.Value = Math.Clamp(ThumbSizeSlider.Value + step, ThumbSizeSlider.Minimum, ThumbSizeSlider.Maximum);
     }
 
     private void FileCell_Loaded(object sender, RoutedEventArgs e) => RequestThumbnail(sender);

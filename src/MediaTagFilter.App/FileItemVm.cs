@@ -68,6 +68,52 @@ public sealed class FileItemVm : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
+public sealed class ThumbnailLayout : INotifyPropertyChanged
+{
+    public const double Minimum = 96;
+    public const double Maximum = 320;
+    public const double Default = 168;
+
+    private double _imageSize = Default;
+
+    public double ImageSize => _imageSize;
+
+    public double CardWidth => _imageSize + 16;
+
+    public double CellWidth => CardWidth + 8;
+
+    public double NameFontSize => Math.Clamp(12 + (_imageSize - Minimum) / 48, 12, 16);
+
+    public int NameLines => _imageSize < 140 ? 2 : _imageSize < 260 ? 3 : 4;
+
+    public double NameHeight => NameLines * (NameFontSize + 5);
+
+    public double NameWidth => _imageSize;
+
+    public double CardHeight => 8 + _imageSize + 4 + NameHeight + 8;
+
+    public void SetSize(double size)
+    {
+        var next = Math.Clamp(size, Minimum, Maximum);
+        if (Math.Abs(next - _imageSize) < 0.5)
+            return;
+        _imageSize = next;
+        OnPropertyChanged(nameof(ImageSize));
+        OnPropertyChanged(nameof(CardWidth));
+        OnPropertyChanged(nameof(CellWidth));
+        OnPropertyChanged(nameof(NameFontSize));
+        OnPropertyChanged(nameof(NameLines));
+        OnPropertyChanged(nameof(NameHeight));
+        OnPropertyChanged(nameof(NameWidth));
+        OnPropertyChanged(nameof(CardHeight));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged(string name)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
 public sealed class FileRowVm
 {
     public FileRowVm(IReadOnlyList<FileItemVm> cells) => Cells = cells;

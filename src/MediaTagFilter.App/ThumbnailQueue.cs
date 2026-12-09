@@ -55,7 +55,7 @@ internal sealed class ThumbnailQueue : IDisposable
                 BitmapSource? image = null;
                 try
                 {
-                    image = ShellThumbnail.TryLoad(job.Item.FullPath, 256);
+                    image = ShellThumbnail.TryLoad(job.Item.FullPath, 384);
                 }
                 catch
                 {

@@ -197,16 +197,29 @@
 
           <DockPanel Grid.Column="2">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-              <Button x:Name="SelectAllButton"
-                      DockPanel.Dock="Right"
-                      Content="全选当前文件"
-                      Click="SelectAllFiles_Click"
-                      Visibility="Collapsed"
-                      ToolTip="只选中当前文件夹里显示的照片和视频，不进入子文件夹。"/>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="缩略图" VerticalAlignment="Center" Foreground="#A1A1AA" Margin="0,0,8,0"/>
+                <Slider x:Name="ThumbSizeSlider"
+                        Width="150"
+                        Minimum="96"
+                        Maximum="320"
+                        Value="168"
+                        SmallChange="8"
+                        LargeChange="32"
+                        VerticalAlignment="Center"
+                        ToolTip="拖动改变缩略图大小。在图片上按住 Ctrl 并滚动鼠标滚轮也可以。"
+                        ValueChanged="ThumbSizeSlider_ValueChanged"/>
+                <Button x:Name="SelectAllButton"
+                        Content="全选当前文件"
+                        Margin="12,0,0,0"
+                        Click="SelectAllFiles_Click"
+                        Visibility="Collapsed"
+                        ToolTip="只选中当前文件夹里显示的照片和视频，不进入子文件夹。"/>
+              </StackPanel>
               <TextBlock x:Name="CurrentFolderText" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Foreground="#F5F5F5" TextTrimming="CharacterEllipsis" Text="还没有选择文件夹"/>
             </DockPanel>
             <TextBlock x:Name="FilePaneHint" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
-            <Grid x:Name="FileListHost" SizeChanged="FileListHost_SizeChanged">
+            <Grid x:Name="FileListHost" SizeChanged="FileListHost_SizeChanged" PreviewMouseWheel="FileListHost_PreviewMouseWheel">
               <ListBox x:Name="FileList"
                        BorderThickness="0"
                        Background="Transparent"
@@ -241,8 +254,8 @@
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Border Width="148"
-                                  Height="168"
+                          <Border Width="{Binding Thumbnails.CardWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  Height="{Binding Thumbnails.CardHeight, RelativeSource={RelativeSource AncestorType=Window}}"
                                   Margin="4"
                                   CornerRadius="8"
                                   BorderThickness="2"
@@ -263,7 +276,10 @@
                               </Style>
                             </Border.Style>
                             <StackPanel>
-                              <Grid Width="132" Height="112" Margin="8,8,8,4" Background="#1A1A1A">
+                              <Grid Width="{Binding Thumbnails.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Height="{Binding Thumbnails.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Margin="8,8,8,4"
+                                    Background="#1A1A1A">
                                 <TextBlock Text="{Binding ExtensionLabel}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
@@ -272,10 +288,15 @@
                                 <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
                               </Grid>
                               <TextBlock Text="{Binding FileName}"
+                                         Width="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         MaxHeight="{Binding Thumbnails.NameHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         FontSize="{Binding Thumbnails.NameFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         TextWrapping="Wrap"
                                          TextTrimming="CharacterEllipsis"
                                          TextAlignment="Center"
+                                         ToolTip="{Binding FileName}"
                                          Foreground="#F5F5F5"
-                                         Margin="6,0,6,8"/>
+                                         Margin="0,0,0,8"/>
                             </StackPanel>
                           </Border>
                         </DataTemplate>
