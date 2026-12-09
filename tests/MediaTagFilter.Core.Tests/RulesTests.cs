@@ -21,12 +21,12 @@ public sealed class RulesTests
     {
         var tags = new[]
         {
-            new TagDefinition("2", "beta", "trip", "#000000", "beta.dirs.xml", "beta.files.xml"),
-            new TagDefinition("1", "alpha", "trip", "#000000", "alpha.dirs.xml", "alpha.files.xml"),
-            new TagDefinition("3", "other", "", "#000000", "other.dirs.xml", "other.files.xml")
+            new TagDefinition("1", "alpha", "trip", "#000000", "alpha.dirs.xml", "alpha.files.xml", 0),
+            new TagDefinition("2", "beta", "trip", "#000000", "beta.dirs.xml", "beta.files.xml", 1),
+            new TagDefinition("3", "other", "", "#000000", "other.dirs.xml", "other.files.xml", 0)
         };
 
-        var groups = TagGrouping.Group(tags);
+        var groups = TagGrouping.Group(["trip"], tags);
 
         Assert.Equal(["trip", ""], groups.Select(group => group.Category));
         Assert.Equal(["alpha", "beta"], groups[0].Tags.Select(tag => tag.Name));
@@ -63,7 +63,7 @@ public sealed class RulesTests
     {
         var root = FindRepositoryRoot();
         var props = File.ReadAllText(System.IO.Path.Combine(root, "Directory.Build.props"));
-        Assert.Contains("<Version>0.1.0</Version>", props);
+        Assert.Contains("<Version>0.1.1</Version>", props);
 
         foreach (var project in Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
         {
@@ -72,7 +72,7 @@ public sealed class RulesTests
         }
 
         var changelog = File.ReadAllText(System.IO.Path.Combine(root, "CHANGELOG.md"));
-        Assert.Contains("## [0.1.0]", changelog);
+        Assert.Contains("## [0.1.1]", changelog);
     }
 
     private static string FindRepositoryRoot()

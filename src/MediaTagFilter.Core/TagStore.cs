@@ -6,12 +6,13 @@ namespace MediaTagFilter.Core;
 /// 程序目录里的标签库。
 /// 打开时只读主索引 data/index.xml。
 /// 每个标签的目录地址在 data/tags/名称.dirs.xml，文件地址在 data/tags/名称.files.xml。
-/// 改颜色或上级分类只改主索引。重命名会改主索引并重命名那两个文件，地址内容不变。
+/// 改颜色、标签分类或显示顺序只改主索引。重命名会改主索引并重命名那两个文件，地址内容不变。
 /// </summary>
 public sealed class TagStore
 {
     private readonly object _gate = new();
     private readonly List<TagDefinition> _tags = [];
+    private readonly List<string> _categories = [];
     private readonly Dictionary<(string Id, TagTarget Target), HashSet<MediaAddress>> _cache = [];
     private readonly string _indexPath;
     private readonly string _tagsDirectory;
@@ -45,7 +46,13 @@ public sealed class TagStore
     public IReadOnlyList<TagDefinition> GetTags()
     {
         lock (_gate)
-            return _tags.ToList();
+            return OrderedTags();
+    }
+
+    public IReadOnlyList<string> GetCategories()
+    {
+        lock (_gate)
+            return _categories.ToList();
     }
 
     public TagDefinition? FindById(string id)
@@ -58,9 +65,42 @@ public sealed class TagStore
     }
 
     public TagDefinition CreateTag(string name)
+        => CreateTag(name, null, null);
+
+    public TagDefinition CreateTag(string name, string? category, string? color)
     {
         lock (_gate)
-            return CreateTagCore(name);
+            return CreateTagCore(name, category, color);
+    }
+
+    public void CreateCategory(string name)
+    {
+        lock (_gate)
+            CreateCategoryCore(name);
+    }
+
+    public void RenameCategory(string name, string newName)
+    {
+        lock (_gate)
+            RenameCategoryCore(name, newName);
+    }
+
+    public void DeleteCategory(string name)
+    {
+        lock (_gate)
+            DeleteCategoryCore(name);
+    }
+
+    public void MoveCategoryBefore(string name, string beforeName)
+    {
+        lock (_gate)
+            MoveCategoryBeforeCore(name, beforeName);
+    }
+
+    public void MoveTag(string id, string? category, int index)
+    {
+        lock (_gate)
+            MoveTagCore(id, category, index);
     }
 
     public void RenameTag(string id, string newName)
@@ -156,7 +196,7 @@ public sealed class TagStore
             if (id.Length == 0 || name.Length == 0)
                 throw new TagStoreException("主索引里有一条没有名称的标签，程序没有覆盖它。");
 
-            var category = ((string?)node.Attribute("category") ?? "").Trim();
+            var category = TagNameRules.NormalizeCategory((string?)node.Attribute("category"));
             var colorText = (string?)node.Attribute("color");
             var color = ColorCode.TryNormalize(colorText, out var normalized) ? normalized : ColorCode.DefaultFor(loaded.Count);
             var directoryFile = (string?)node.Attribute("directoryFile");
@@ -165,18 +205,44 @@ public sealed class TagStore
                 directoryFile = name + ".dirs.xml";
             if (string.IsNullOrWhiteSpace(fileFile))
                 fileFile = name + ".files.xml";
+            var orderText = (string?)node.Attribute("order");
+            var order = int.TryParse(orderText, out var parsed) ? parsed : int.MaxValue;
 
             // 确认文件名不会逃出 data/tags。
             _ = SafeTagFilePath(directoryFile);
             _ = SafeTagFilePath(fileFile);
-            loaded.Add(new TagDefinition(id, name, category, color, directoryFile, fileFile));
+            loaded.Add(new TagDefinition(id, name, category, color, directoryFile, fileFile, order));
+        }
+
+        _categories.Clear();
+        var categoriesElement = root.Element("categories");
+        if (categoriesElement != null)
+        {
+            foreach (var node in categoriesElement.Elements("category"))
+            {
+                var categoryName = TagNameRules.NormalizeCategory((string?)node.Attribute("name"));
+                if (categoryName.Length == 0 || _categories.Any(item => item.Equals(categoryName, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                _categories.Add(categoryName);
+            }
+        }
+
+        foreach (var tag in loaded)
+        {
+            if (tag.Category.Length > 0 && _categories.All(item => !item.Equals(tag.Category, StringComparison.OrdinalIgnoreCase)))
+                _categories.Add(tag.Category);
         }
 
         _tags.Clear();
         _tags.AddRange(loaded);
+        foreach (var category in _categories.Append(""))
+            Renumber(category);
     }
 
     private TagDefinition CreateTagCore(string name)
+        => CreateTagCore(name, null, null);
+
+    private TagDefinition CreateTagCore(string name, string? category, string? color)
     {
         var validated = TagNameRules.Normalize(name);
         if (_tags.Any(tag => tag.Name.Equals(validated, StringComparison.OrdinalIgnoreCase)))
@@ -185,7 +251,25 @@ public sealed class TagStore
         var id = Guid.NewGuid().ToString("D");
         var directoryFile = validated + ".dirs.xml";
         var fileFile = validated + ".files.xml";
-        var definition = new TagDefinition(id, validated, "", ColorCode.DefaultFor(_tags.Count), directoryFile, fileFile);
+        var normalizedCategory = TagNameRules.NormalizeCategory(category);
+        var addedCategory = false;
+        if (normalizedCategory.Length > 0)
+        {
+            addedCategory = _categories.All(item => !item.Equals(normalizedCategory, StringComparison.OrdinalIgnoreCase));
+            EnsureCategoryListed(normalizedCategory);
+            normalizedCategory = _categories.First(item => item.Equals(normalizedCategory, StringComparison.OrdinalIgnoreCase));
+        }
+        var chosenColor = string.IsNullOrWhiteSpace(color)
+            ? ColorCode.DefaultFor(_tags.Count)
+            : ColorCode.Normalize(color);
+        var definition = new TagDefinition(
+            id,
+            validated,
+            normalizedCategory,
+            chosenColor,
+            directoryFile,
+            fileFile,
+            NextOrder(normalizedCategory));
         var directoryPath = SafeTagFilePath(directoryFile);
         var filePath = SafeTagFilePath(fileFile);
         EnsureUnusedFile(directoryFile, directoryPath, ignoreTagId: null);
@@ -204,6 +288,8 @@ public sealed class TagStore
             catch
             {
                 _tags.RemoveAll(tag => tag.Id == id);
+                if (addedCategory)
+                    _categories.Remove(normalizedCategory);
                 throw;
             }
         }
@@ -319,19 +405,13 @@ public sealed class TagStore
 
     private void SetCategoryCore(string id, string? category)
     {
-        var index = RequireIndex(id);
-        var tag = _tags[index];
-        var normalized = NormalizeCategory(category);
-        _tags[index] = tag with { Category = normalized };
-        try
-        {
-            SaveIndex();
-        }
-        catch
-        {
-            _tags[index] = tag;
-            throw;
-        }
+        var tag = _tags[RequireIndex(id)];
+        var normalized = TagNameRules.NormalizeCategory(category);
+        if (tag.Category.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+            return;
+        if (normalized.Length > 0)
+            EnsureCategoryListed(normalized);
+        MoveTagCore(id, normalized, int.MaxValue);
     }
 
     private void AddAddressesCore(string id, TagTarget target, IReadOnlyList<MediaAddress> addresses)
@@ -442,7 +522,12 @@ public sealed class TagStore
     private void SaveIndex()
     {
         var root = new XElement("tagIndex", new XAttribute("version", "1"));
-        foreach (var tag in _tags)
+        var categories = new XElement("categories");
+        foreach (var category in _categories)
+            categories.Add(new XElement("category", new XAttribute("name", category)));
+        root.Add(categories);
+
+        foreach (var tag in OrderedTags())
         {
             root.Add(new XElement(
                 "tag",
@@ -450,6 +535,7 @@ public sealed class TagStore
                 new XAttribute("name", tag.Name),
                 new XAttribute("category", tag.Category),
                 new XAttribute("color", tag.Color),
+                new XAttribute("order", tag.Order),
                 new XAttribute("directoryFile", tag.DirectoryFileName),
                 new XAttribute("fileFile", tag.FileFileName)));
         }
@@ -566,14 +652,200 @@ public sealed class TagStore
         return path;
     }
 
-    private static string NormalizeCategory(string? category)
+    private List<TagDefinition> OrderedTags()
+        => _tags
+            .OrderBy(tag => CategoryIndex(tag.Category))
+            .ThenBy(tag => tag.Order)
+            .ThenBy(tag => tag.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private int CategoryIndex(string category)
     {
-        var text = (category ?? "").Trim();
-        if (text.Length > 40)
-            throw new TagStoreException("上级分类不能超过 40 个字符。");
-        if (text.IndexOfAny(['\r', '\n', '\t']) >= 0)
-            throw new TagStoreException("上级分类不能包含换行。");
-        return text;
+        if (category.Length == 0)
+            return int.MaxValue;
+        var index = _categories.FindIndex(item => item.Equals(category, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? int.MaxValue - 1 : index;
+    }
+
+    private void CreateCategoryCore(string name)
+    {
+        var validated = TagNameRules.NormalizeCategoryName(name);
+        if (_categories.Any(item => item.Equals(validated, StringComparison.OrdinalIgnoreCase)))
+            throw new TagStoreException("已经有同名标签分类。");
+        _categories.Add(validated);
+        try
+        {
+            SaveIndex();
+        }
+        catch
+        {
+            _categories.RemoveAt(_categories.Count - 1);
+            throw;
+        }
+    }
+
+    private void RenameCategoryCore(string name, string newName)
+    {
+        var index = RequireCategory(name);
+        var validated = TagNameRules.NormalizeCategoryName(newName);
+        if (_categories.Where((item, itemIndex) => itemIndex != index)
+            .Any(item => item.Equals(validated, StringComparison.OrdinalIgnoreCase)))
+            throw new TagStoreException("已经有同名标签分类。");
+        if (_categories[index] == validated)
+            return;
+
+        var previous = _categories[index];
+        _categories[index] = validated;
+        for (var i = 0; i < _tags.Count; i++)
+        {
+            if (_tags[i].Category == previous)
+                _tags[i] = _tags[i] with { Category = validated };
+        }
+
+        try
+        {
+            SaveIndex();
+        }
+        catch
+        {
+            _categories[index] = previous;
+            for (var i = 0; i < _tags.Count; i++)
+            {
+                if (_tags[i].Category == validated)
+                    _tags[i] = _tags[i] with { Category = previous };
+            }
+
+            throw;
+        }
+    }
+
+    private void DeleteCategoryCore(string name)
+    {
+        var index = RequireCategory(name);
+        var previous = _categories[index];
+        var snapshots = _tags.ToList();
+        _categories.RemoveAt(index);
+        var order = NextOrder("");
+        for (var i = 0; i < _tags.Count; i++)
+        {
+            if (_tags[i].Category != previous)
+                continue;
+            _tags[i] = _tags[i] with { Category = "", Order = order };
+            order++;
+        }
+
+        try
+        {
+            SaveIndex();
+        }
+        catch
+        {
+            _categories.Insert(index, previous);
+            _tags.Clear();
+            _tags.AddRange(snapshots);
+            throw;
+        }
+    }
+
+    private void MoveCategoryBeforeCore(string name, string beforeName)
+    {
+        var from = RequireCategory(name);
+        var to = RequireCategory(beforeName);
+        if (from == to)
+            return;
+
+        var moving = _categories[from];
+        _categories.RemoveAt(from);
+        if (from < to)
+            to--;
+        _categories.Insert(to, moving);
+        try
+        {
+            SaveIndex();
+        }
+        catch
+        {
+            _categories.RemoveAt(to);
+            _categories.Insert(from, moving);
+            throw;
+        }
+    }
+
+    private void MoveTagCore(string id, string? category, int index)
+    {
+        var tagIndex = RequireIndex(id);
+        var tag = _tags[tagIndex];
+        var normalized = TagNameRules.NormalizeCategory(category);
+        if (normalized.Length > 0)
+        {
+            var listed = _categories.FirstOrDefault(item => item.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            if (listed == null)
+                throw new TagStoreException("没有这个标签分类。");
+            normalized = listed;
+        }
+
+        var snapshots = _tags.ToList();
+        var destination = _tags
+            .Where(item => item.Id != id && item.Category == normalized)
+            .OrderBy(item => item.Order)
+            .ToList();
+        if (index < 0)
+            index = 0;
+        if (index > destination.Count)
+            index = destination.Count;
+        destination.Insert(index, tag with { Category = normalized });
+        for (var i = 0; i < destination.Count; i++)
+        {
+            var at = IndexOf(destination[i].Id);
+            _tags[at] = destination[i] with { Category = normalized, Order = i };
+        }
+
+        if (tag.Category != normalized)
+            Renumber(tag.Category);
+
+        try
+        {
+            SaveIndex();
+        }
+        catch
+        {
+            _tags.Clear();
+            _tags.AddRange(snapshots);
+            throw;
+        }
+    }
+
+    private void EnsureCategoryListed(string name)
+    {
+        if (_categories.All(item => !item.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            _categories.Add(name);
+    }
+
+    private int NextOrder(string category)
+    {
+        var orders = _tags.Where(tag => tag.Category == category).Select(tag => tag.Order).ToList();
+        return orders.Count == 0 ? 0 : orders.Max() + 1;
+    }
+
+    private void Renumber(string category)
+    {
+        var ordered = _tags
+            .Select((tag, index) => (tag, index))
+            .Where(item => item.tag.Category == category)
+            .OrderBy(item => item.tag.Order)
+            .ThenBy(item => item.index)
+            .ToList();
+        for (var i = 0; i < ordered.Count; i++)
+            _tags[ordered[i].index] = ordered[i].tag with { Order = i };
+    }
+
+    private int RequireCategory(string name)
+    {
+        var validated = TagNameRules.NormalizeCategoryName(name);
+        var index = _categories.FindIndex(item => item.Equals(validated, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+            throw new TagStoreException("找不到这个标签分类。");
+        return index;
     }
 
     private static void RenameFile(string source, string destination)

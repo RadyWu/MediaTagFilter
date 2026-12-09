@@ -3,6 +3,8 @@ using MediaTagFilter.Core;
 
 namespace MediaTagFilter;
 
+internal sealed record TagEditorResult(string Name, string Category, string Color);
+
 internal static class Dialogs
 {
     public static readonly FontFamily UiFont = new("Microsoft YaHei UI, Segoe UI");
@@ -10,10 +12,11 @@ internal static class Dialogs
     public static string? AskText(Window owner, string title, string label, string initial)
     {
         var window = NewWindow(owner, title, 440);
-        var box = new TextBox { Text = initial, Margin = new Thickness(16, 8, 16, 8), FontSize = 16 };
+        var box = Input(initial);
         string? result = null;
-        var save = new Button { Content = "保存", Width = 88, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "取消", Width = 88, Height = 32, IsCancel = true };
+        var save = ActionButton("保存");
+        var cancel = ActionButton("取消");
+        cancel.IsCancel = true;
         save.Click += (_, _) =>
         {
             result = box.Text;
@@ -31,89 +34,112 @@ internal static class Dialogs
         return window.ShowDialog() == true ? result : null;
     }
 
-    public static string? AskColor(Window owner, string current)
+    public static TagEditorResult? EditTag(
+        Window owner,
+        string title,
+        string name,
+        string category,
+        string color,
+        IReadOnlyList<string> categories)
     {
-        var window = NewWindow(owner, "标签颜色", 440);
-        var box = new TextBox { Text = current, Margin = new Thickness(16, 8, 16, 8), FontSize = 16 };
-        var swatches = new WrapPanel { Margin = new Thickness(16, 0, 16, 8) };
-        foreach (var color in ColorCode.Suggestions)
+        var window = NewWindow(owner, title, 480);
+        var nameBox = Input(name);
+        var chosenCategory = category;
+        var chosenColor = color;
+        var categoryPanel = new WrapPanel { Margin = new Thickness(16, 4, 16, 8) };
+        var swatches = new WrapPanel { Margin = new Thickness(16, 4, 16, 8) };
+
+        void RefreshCategories()
         {
-            var sample = color;
-            var chip = new Button
+            categoryPanel.Children.Clear();
+            if (categories.Count == 0)
             {
-                Width = 36,
-                Height = 36,
-                Margin = new Thickness(0, 0, 8, 8),
-                Background = Brush(sample),
-                BorderBrush = Brushes.White,
-                ToolTip = sample
-            };
-            chip.Click += (_, _) => box.Text = sample;
-            swatches.Children.Add(chip);
+                categoryPanel.Children.Add(Note("还没有标签分类。可以先不选。", new Thickness(0)));
+                return;
+            }
+
+            foreach (var item in categories)
+            {
+                var selected = item == chosenCategory;
+                var chip = new Button
+                {
+                    Content = item,
+                    Margin = new Thickness(0, 0, 8, 8),
+                    Background = selected ? Brush("#2563EB") : Brush("#2A2A2A"),
+                    Foreground = Brushes.White,
+                    BorderBrush = selected ? Brush("#93C5FD") : Brush("#3F3F46")
+                };
+                var picked = item;
+                chip.Click += (_, _) =>
+                {
+                    chosenCategory = chosenCategory == picked ? "" : picked;
+                    RefreshCategories();
+                };
+                categoryPanel.Children.Add(chip);
+            }
         }
 
-        string? result = null;
-        var save = new Button { Content = "保存", Width = 88, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "取消", Width = 88, Height = 32, IsCancel = true };
+        void RefreshColors()
+        {
+            swatches.Children.Clear();
+            foreach (var sample in ColorCode.Suggestions)
+            {
+                var selected = string.Equals(sample, chosenColor, StringComparison.OrdinalIgnoreCase);
+                var chip = new Button
+                {
+                    Width = 36,
+                    Height = 36,
+                    Margin = new Thickness(0, 0, 8, 8),
+                    Background = Brush(sample),
+                    BorderBrush = selected ? Brushes.White : Brush("#111111"),
+                    BorderThickness = new Thickness(selected ? 3 : 2),
+                    ToolTip = sample
+                };
+                var picked = sample;
+                chip.Click += (_, _) =>
+                {
+                    chosenColor = picked;
+                    RefreshColors();
+                };
+                swatches.Children.Add(chip);
+            }
+        }
+
+        RefreshCategories();
+        RefreshColors();
+
+        TagEditorResult? result = null;
+        var save = ActionButton("保存");
+        var cancel = ActionButton("取消");
+        cancel.IsCancel = true;
         save.Click += (_, _) =>
         {
-            result = box.Text;
+            result = new TagEditorResult(nameBox.Text, chosenCategory, chosenColor);
             window.DialogResult = true;
         };
+
         window.Content = Stack(
-            Note("点一个颜色，或输入 #RRGGBB。只会改主索引。", new Thickness(16, 16, 16, 0)),
+            nameBox,
+            Note("标签分类", new Thickness(16, 4, 16, 0)),
+            categoryPanel,
+            Note("颜色", new Thickness(16, 0, 16, 0)),
             swatches,
-            box,
             Buttons(save, cancel));
-        return window.ShowDialog() == true ? result : null;
-    }
-
-    public static bool TryAskCategory(Window owner, string initial, IReadOnlyList<string> existing, out string category)
-    {
-        category = initial;
-        var window = NewWindow(owner, "上级分类", 460);
-        var box = new TextBox { Text = initial, Margin = new Thickness(16, 8, 16, 8), FontSize = 16 };
-        var picks = new WrapPanel { Margin = new Thickness(16, 0, 16, 8) };
-        foreach (var name in existing.Where(item => item.Length > 0)
-                     .Distinct(StringComparer.CurrentCultureIgnoreCase)
-                     .OrderBy(item => item, StringComparer.CurrentCultureIgnoreCase))
+        window.Loaded += (_, _) =>
         {
-            var pick = new Button { Content = name, Margin = new Thickness(0, 0, 8, 8) };
-            var chosen = name;
-            pick.Click += (_, _) => box.Text = chosen;
-            picks.Children.Add(pick);
-        }
-
-        var clear = new Button { Content = "清空（未分类）", Margin = new Thickness(0, 0, 8, 8) };
-        clear.Click += (_, _) => box.Text = "";
-        picks.Children.Add(clear);
-
-        string? result = null;
-        var save = new Button { Content = "保存", Width = 88, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "取消", Width = 88, Height = 32, IsCancel = true };
-        save.Click += (_, _) =>
-        {
-            result = box.Text;
-            window.DialogResult = true;
+            nameBox.Focus();
+            nameBox.SelectAll();
         };
-        window.Content = Stack(
-            Note("上级分类用来给标签分组。留空就是「未分类」。它不是另一个标签，也只写在主索引里。", new Thickness(16, 16, 16, 0)),
-            box,
-            picks,
-            Buttons(save, cancel));
-        if (window.ShowDialog() != true)
-            return false;
-
-        category = result ?? "";
-        return true;
+        return window.ShowDialog() == true ? result : null;
     }
 
     public static bool Confirm(Window owner, string title, string message, string accept)
     {
         var window = NewWindow(owner, title, 480);
         var accepted = false;
-        var yes = new Button { Content = accept, Width = 88, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var no = new Button { Content = "取消", Width = 88, Height = 32, IsCancel = true };
+        var yes = ActionButton(accept);
+        var no = ActionButton("取消");
+        no.IsCancel = true;
         yes.Click += (_, _) =>
         {
             accepted = true;
@@ -129,8 +155,9 @@ internal static class Dialogs
     public static void ShowAbout(Window owner, string version, string dataDirectory)
     {
         var window = NewWindow(owner, "关于 MediaTagFilter", 540);
-        var open = new Button { Content = "打开数据文件夹", Height = 32, Margin = new Thickness(0, 0, 8, 0) };
-        var close = new Button { Content = "关闭", Width = 88, Height = 32, IsCancel = true, IsDefault = true };
+        var open = ActionButton("打开数据文件夹");
+        var close = ActionButton("关闭");
+        close.IsCancel = true;
         open.Click += (_, _) => OpenFolder(dataDirectory);
         var text = "MediaTagFilter " + version + "\n\n"
             + "给照片和视频所在的文件夹、文件打标签，再按标签筛选。\n"
@@ -166,9 +193,36 @@ internal static class Dialogs
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
             FontFamily = UiFont,
-            Background = Brushes.White
+            FontSize = 16,
+            Foreground = Brush("#F5F5F5"),
+            Background = Brush("#1C1C1C")
         };
     }
+
+    private static TextBox Input(string text)
+        => new()
+        {
+            Text = text,
+            Margin = new Thickness(16, 16, 16, 8),
+            FontSize = 16,
+            Padding = new Thickness(8, 6, 8, 6),
+            Background = Brush("#2A2A2A"),
+            Foreground = Brushes.White,
+            BorderBrush = Brush("#3F3F46"),
+            CaretBrush = Brushes.White
+        };
+
+    private static Button ActionButton(string content)
+        => new()
+        {
+            Content = content,
+            Width = 148,
+            Height = 36,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
 
     private static TextBlock Note(string text, Thickness margin)
         => new()
@@ -176,7 +230,9 @@ internal static class Dialogs
             Text = text,
             Margin = margin,
             TextWrapping = TextWrapping.Wrap,
-            LineHeight = 22
+            LineHeight = 24,
+            FontSize = 16,
+            Foreground = Brush("#E5E7EB")
         };
 
     private static UIElement Buttons(params Button[] buttons)
@@ -185,7 +241,8 @@ internal static class Dialogs
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(16, 8, 16, 16)
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(16, 8, 8, 16)
         };
         foreach (var button in buttons)
             panel.Children.Add(button);

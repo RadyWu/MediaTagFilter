@@ -92,7 +92,7 @@ public partial class MainWindow
                     list.Add(new DirectoryRow(DisplayDirectoryName(full), full));
                 }
 
-                list.Sort((left, right) => string.Compare(left.FullPath, right.FullPath, StringComparison.CurrentCultureIgnoreCase));
+                list.Sort((left, right) => ExplorerSort.Compare(left.FullPath, right.FullPath));
                 return list;
             });
 
@@ -201,7 +201,7 @@ public partial class MainWindow
                 {
                     return Directory.EnumerateFiles(path)
                         .Where(MediaFileTypes.IsMediaFile)
-                        .OrderBy(WindowsPath.FileName, StringComparer.CurrentCultureIgnoreCase)
+                        .OrderBy(WindowsPath.FileName, ExplorerSort.Comparer)
                         .ToArray();
                 }
                 catch

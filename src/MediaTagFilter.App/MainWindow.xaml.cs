@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         if (page == Page.FileFilter)
             FilePaneHint.Text = "左侧可以打开任意文件夹，不会按标签隐藏文件夹。右侧先显示该文件夹里的照片和视频；点了标签之后，只留下同时带有这些标签的文件。只显示缩略图和文件名。";
         else if (page == Page.Tagging)
-            FilePaneHint.Text = "左侧选择文件夹，或右侧选择文件，一次只能选一边。点标签就写入。按钮上有 ✓ 表示选中项都有这个标签，再点一次会去掉。有 – 表示只有一部分有，再点一次会给没有的项补上。";
+            FilePaneHint.Text = "左侧选择文件夹，或右侧选择文件，一次只能选一边。点标签就写入。✓ 表示选中项都有这个标签，再点一次会去掉。– 表示只有一部分有，再点一次会补上。拖动标签可以改顺序或归入分类。";
         RebuildTags();
         if (page == Page.DirectoryFilter)
             _ = RefreshDirectoriesAsync();
@@ -81,9 +81,13 @@ public partial class MainWindow : Window
 
     private static void StyleTab(Button button, bool selected)
     {
-        button.Background = selected
-            ? new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB))
-            : Brushes.Transparent;
+        button.Background = new SolidColorBrush(selected
+            ? Color.FromRgb(0x25, 0x63, 0xEB)
+            : Color.FromRgb(0x1A, 0x1A, 0x1A));
+        button.BorderBrush = new SolidColorBrush(selected
+            ? Color.FromRgb(0x60, 0xA5, 0xFA)
+            : Color.FromRgb(0x4B, 0x55, 0x63));
+        button.BorderThickness = new Thickness(1);
         button.Foreground = Brushes.White;
         button.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
     }

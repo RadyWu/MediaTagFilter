@@ -3,19 +3,21 @@ namespace MediaTagFilter.Core;
 public sealed record TagGroup(string Category, IReadOnlyList<TagDefinition> Tags);
 
 /// <summary>
-/// 按上级分类分组。分类是自由填写的一层名称，不是另一个标签。空分类排在最后。
+/// 按已保存的标签分类顺序分组。分类内的标签保持传入顺序。没有分类的标签放在最后的「未分类」。
 /// </summary>
 public static class TagGrouping
 {
-    public static IReadOnlyList<TagGroup> Group(IReadOnlyList<TagDefinition> tags)
+    public static IReadOnlyList<TagGroup> Group(IReadOnlyList<string> categories, IReadOnlyList<TagDefinition> tags)
     {
-        return tags
-            .GroupBy(tag => tag.Category ?? "")
-            .OrderBy(group => group.Key.Length == 0 ? 1 : 0)
-            .ThenBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase)
-            .Select(group => new TagGroup(
-                group.Key,
-                group.OrderBy(tag => tag.Name, StringComparer.CurrentCultureIgnoreCase).ToList()))
-            .ToList();
+        var groups = new List<TagGroup>();
+        foreach (var category in categories)
+        {
+            if (category.Length == 0)
+                continue;
+            groups.Add(new TagGroup(category, tags.Where(tag => tag.Category == category).ToList()));
+        }
+
+        groups.Add(new TagGroup("", tags.Where(tag => string.IsNullOrEmpty(tag.Category)).ToList()));
+        return groups;
     }
 }

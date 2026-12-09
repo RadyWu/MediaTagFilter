@@ -35,4 +35,27 @@ public static class TagNameRules
 
         return trimmed;
     }
+
+    /// <summary>
+    /// 标签上的分类。空字符串表示未分类。
+    /// </summary>
+    public static string NormalizeCategory(string? category)
+    {
+        var text = (category ?? "").Trim();
+        if (text.Length > MaxLength)
+            throw new TagStoreException($"标签分类不能超过 {MaxLength} 个字符。");
+        if (text.IndexOfAny(['\r', '\n', '\t']) >= 0)
+            throw new TagStoreException("标签分类不能包含换行。");
+        return text;
+    }
+
+    public static string NormalizeCategoryName(string? category)
+    {
+        var text = NormalizeCategory(category);
+        if (text.Length == 0)
+            throw new TagStoreException("请输入标签分类名称。");
+        if (text == "未分类")
+            throw new TagStoreException("「未分类」用来放没有分类的标签，不能当作分类名称。");
+        return text;
+    }
 }

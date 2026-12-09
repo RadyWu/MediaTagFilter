@@ -7,14 +7,15 @@
         MinWidth="960"
         MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="#F3F4F6"
+        Background="#121212"
+        Foreground="#F5F5F5"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         FontFamily="Microsoft YaHei UI, Segoe UI"
-        FontSize="14">
+        FontSize="16">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#111827" Padding="16,12">
+    <Border DockPanel.Dock="Top" Background="#0E0E0E" Padding="16,12" BorderBrush="#2A2A2A" BorderThickness="0,0,0,1">
       <StackPanel Orientation="Horizontal">
         <Button x:Name="TabDirectories" Content="目录过滤器" Style="{StaticResource TabButton}" Click="TabDirectories_Click" ToolTip="只列出带有所选标签的文件夹"/>
         <Button x:Name="TabFiles" Content="文件过滤器" Style="{StaticResource TabButton}" Click="TabFiles_Click" ToolTip="浏览任意文件夹，再按标签筛选里面的照片和视频"/>
@@ -22,35 +23,36 @@
       </StackPanel>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Background="#E5E7EB" Padding="12,6">
+    <Border DockPanel.Dock="Bottom" Background="#0E0E0E" Padding="12,6" BorderBrush="#2A2A2A" BorderThickness="0,1,0,0">
       <DockPanel LastChildFill="True">
-        <TextBlock x:Name="DataPathText" DockPanel.Dock="Right" Foreground="#4B5563" Margin="16,0,0,0"/>
-        <TextBlock x:Name="StatusText" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="DataPathText" DockPanel.Dock="Right" Foreground="#A1A1AA" Margin="16,0,0,0" FontSize="16"/>
+        <TextBlock x:Name="StatusText" Foreground="#E5E7EB" TextTrimming="CharacterEllipsis" FontSize="16"/>
       </DockPanel>
     </Border>
 
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="292"/>
+        <ColumnDefinition Width="320"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Background="White" BorderBrush="#E5E7EB" BorderThickness="0,0,1,0">
+      <Border Grid.Column="0" Background="#161616" BorderBrush="#2A2A2A" BorderThickness="0,0,1,0">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0">
             <WrapPanel>
-              <Button Content="新建" Click="CreateTag_Click" ToolTip="输入名称后保存。会同时建立两个空的标签文件。"/>
-              <Button x:Name="RenameButton" Content="重命名" Click="RenameTag_Click"/>
-              <Button x:Name="DeleteButton" Content="删除" Click="DeleteTag_Click"/>
-              <Button x:Name="ColorButton" Content="颜色" Click="Color_Click"/>
-              <Button x:Name="CategoryButton" Content="上级分类" Click="Category_Click"/>
-              <Button Content="重置" Click="Reset_Click" FontWeight="Bold" Background="#2563EB" Foreground="White" BorderBrush="#2563EB" ToolTip="筛选页：清空已选标签。打tag页：取消当前选择。"/>
+              <Button x:Name="NewTagButton" Content="新建标签" Click="CreateTag_Click" ToolTip="输入名称，选择标签分类和颜色。"/>
+              <Button x:Name="NewCategoryButton" Content="新建分类" Click="CreateCategory_Click"/>
+              <Button x:Name="RenameCategoryButton" Content="重命名分类" Click="RenameCategory_Click" Visibility="Collapsed"/>
+              <Button x:Name="DeleteCategoryButton" Content="删除分类" Click="DeleteCategory_Click" Visibility="Collapsed"/>
+              <Button x:Name="EditTagButton" Content="修改标签" Click="EditTag_Click" Visibility="Collapsed"/>
+              <Button x:Name="DeleteTagButton" Content="删除标签" Click="DeleteTag_Click" Visibility="Collapsed"/>
+              <Button x:Name="ResetButton" Content="重置" Click="Reset_Click" FontWeight="Bold" Background="#2563EB" Foreground="White" BorderBrush="#1D4ED8" ToolTip="清空已选的筛选标签。"/>
             </WrapPanel>
-            <TextBlock x:Name="CurrentTagText" Foreground="#6B7280" TextWrapping="Wrap" Margin="0,2,0,6"/>
+            <TextBlock x:Name="CurrentTagText" Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,2,0,6" FontSize="16"/>
           </StackPanel>
           <StackPanel DockPanel.Dock="Bottom" Margin="10,0,10,10">
-            <Button Content="刷新磁盘" HorizontalAlignment="Stretch" Click="RefreshVolumes_Click" ToolTip="重新读取卷序列号和盘符。不会扫描照片。"/>
-            <Button Content="关于" HorizontalAlignment="Stretch" Click="About_Click"/>
+            <Button Content="刷新磁盘" HorizontalAlignment="Stretch" FontSize="16" Click="RefreshVolumes_Click" ToolTip="重新读取卷序列号和盘符。不会扫描照片。"/>
+            <Button Content="关于" HorizontalAlignment="Stretch" FontSize="16" Click="About_Click"/>
           </StackPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="TagListPanel" Margin="4,0,4,8"/>
@@ -60,9 +62,33 @@
 
       <Grid Grid.Column="1" Margin="12">
         <DockPanel x:Name="DirectoryFilterPage">
-          <TextBlock x:Name="DirectoryFilterHint" DockPanel.Dock="Top" Margin="4,0,4,8" TextWrapping="Wrap" Foreground="#4B5563"/>
+          <TextBlock x:Name="DirectoryFilterHint" DockPanel.Dock="Top" Margin="4,0,4,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
           <Grid>
-            <ListView x:Name="DirectoryList" BorderBrush="#E5E7EB" MouseDoubleClick="DirectoryList_MouseDoubleClick">
+            <ListView x:Name="DirectoryList" Background="#181818" Foreground="#F5F5F5" BorderBrush="#2A2A2A" MouseDoubleClick="DirectoryList_MouseDoubleClick">
+              <ListView.Resources>
+                <Style TargetType="GridViewColumnHeader">
+                  <Setter Property="Background" Value="#242424"/>
+                  <Setter Property="Foreground" Value="#E5E7EB"/>
+                  <Setter Property="BorderBrush" Value="#333333"/>
+                  <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                  <Setter Property="Padding" Value="8,6"/>
+                  <Setter Property="FontSize" Value="16"/>
+                </Style>
+              </ListView.Resources>
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                  <Setter Property="Foreground" Value="#F5F5F5"/>
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="FontSize" Value="16"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  <Style.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter Property="Background" Value="#1D4ED8"/>
+                      <Setter Property="Foreground" Value="White"/>
+                    </Trigger>
+                  </Style.Triggers>
+                </Style>
+              </ListView.ItemContainerStyle>
               <ListView.View>
                 <GridView>
                   <GridViewColumn Header="名称" Width="260" DisplayMemberBinding="{Binding Name}"/>
@@ -76,7 +102,7 @@
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        Margin="32"
-                       Foreground="#6B7280"
+                       Foreground="#A1A1AA"
                        Visibility="Collapsed"/>
           </Grid>
         </DockPanel>
@@ -88,16 +114,16 @@
           </Grid.ColumnDefinitions>
 
           <DockPanel Grid.Column="0" Margin="0,0,12,0">
-            <TextBlock DockPanel.Dock="Top" Text="文件夹（点箭头或双击展开，不会过滤）" FontWeight="Bold" Margin="4,0,4,8"/>
-            <TreeView x:Name="FolderTree" BorderBrush="#E5E7EB" Background="White">
+            <TextBlock DockPanel.Dock="Top" Text="文件夹（点箭头或双击展开，不会过滤）" FontWeight="Bold" Margin="4,0,4,8" Foreground="#F5F5F5"/>
+            <TreeView x:Name="FolderTree" BorderBrush="#2A2A2A" Background="#181818" Foreground="#F5F5F5">
               <TreeView.ItemTemplate>
                 <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                   <Border x:Name="Head" Background="Transparent" Padding="4,3" CornerRadius="4">
-                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" Foreground="#F5F5F5"/>
                   </Border>
                   <HierarchicalDataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                      <Setter TargetName="Head" Property="Background" Value="#BFDBFE"/>
+                      <Setter TargetName="Head" Property="Background" Value="#1D4ED8"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
                       <Setter TargetName="Head" Property="Opacity" Value="0.65"/>
@@ -108,6 +134,7 @@
               <TreeView.ItemContainerStyle>
                 <Style TargetType="TreeViewItem">
                   <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                  <Setter Property="Foreground" Value="#F5F5F5"/>
                   <Setter Property="Padding" Value="1"/>
                   <EventSetter Event="PreviewMouseLeftButtonDown" Handler="FolderTreeItem_PreviewMouseLeftButtonDown"/>
                 </Style>
@@ -123,9 +150,9 @@
                       Click="SelectAllFiles_Click"
                       Visibility="Collapsed"
                       ToolTip="只选中当前文件夹里显示的照片和视频，不进入子文件夹。"/>
-              <TextBlock x:Name="CurrentFolderText" VerticalAlignment="Center" FontWeight="Bold" TextTrimming="CharacterEllipsis" Text="还没有选择文件夹"/>
+              <TextBlock x:Name="CurrentFolderText" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Foreground="#F5F5F5" TextTrimming="CharacterEllipsis" Text="还没有选择文件夹"/>
             </DockPanel>
-            <TextBlock x:Name="FilePaneHint" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#4B5563"/>
+            <TextBlock x:Name="FilePaneHint" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
             <Grid x:Name="FileListHost" SizeChanged="FileListHost_SizeChanged">
               <ListBox x:Name="FileList"
                        BorderThickness="0"
@@ -172,18 +199,18 @@
                                   DataContextChanged="FileCell_DataContextChanged">
                             <Border.Style>
                               <Style TargetType="Border">
-                                <Setter Property="Background" Value="White"/>
-                                <Setter Property="BorderBrush" Value="#E5E7EB"/>
+                                <Setter Property="Background" Value="#242424"/>
+                                <Setter Property="BorderBrush" Value="#3A3A3A"/>
                                 <Style.Triggers>
                                   <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                    <Setter Property="Background" Value="#DBEAFE"/>
-                                    <Setter Property="BorderBrush" Value="#2563EB"/>
+                                    <Setter Property="Background" Value="#172554"/>
+                                    <Setter Property="BorderBrush" Value="#60A5FA"/>
                                   </DataTrigger>
                                 </Style.Triggers>
                               </Style>
                             </Border.Style>
                             <StackPanel>
-                              <Grid Width="132" Height="112" Margin="8,8,8,4" Background="#F3F4F6">
+                              <Grid Width="132" Height="112" Margin="8,8,8,4" Background="#1A1A1A">
                                 <TextBlock Text="{Binding ExtensionLabel}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
@@ -194,6 +221,7 @@
                               <TextBlock Text="{Binding FileName}"
                                          TextTrimming="CharacterEllipsis"
                                          TextAlignment="Center"
+                                         Foreground="#F5F5F5"
                                          Margin="6,0,6,8"/>
                             </StackPanel>
                           </Border>
@@ -209,7 +237,7 @@
                          HorizontalAlignment="Center"
                          VerticalAlignment="Center"
                          Margin="32"
-                         Foreground="#6B7280"
+                         Foreground="#A1A1AA"
                          Visibility="Collapsed"/>
             </Grid>
           </DockPanel>

@@ -105,10 +105,9 @@ public sealed class DirNode : INotifyPropertyChanged
         try
         {
             var dirs = Directory.GetDirectories(fullPath);
-            Array.Sort(dirs, (left, right) => string.Compare(
+            Array.Sort(dirs, (left, right) => ExplorerSort.Compare(
                 WindowsPath.FileName(left),
-                WindowsPath.FileName(right),
-                StringComparison.CurrentCultureIgnoreCase));
+                WindowsPath.FileName(right)));
             return dirs;
         }
         catch
