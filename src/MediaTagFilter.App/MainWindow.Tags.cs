@@ -250,55 +250,43 @@ public partial class MainWindow
     {
         var display = group.Category.Length == 0 ? "未分类" : group.Category;
         var selected = _page == Page.Tagging && _categorySelected && _selectedCategory == group.Category && group.Category.Length > 0;
+        var headerColor = "#2A2A2A";
         var header = new Border
         {
-            Background = selected ? BrushOf("#2563EB") : BrushOf("#2A2A2A"),
-            BorderBrush = BrushOf("#3F3F46"),
-            BorderThickness = new Thickness(1),
+            Background = BrushOf(headerColor),
+            BorderBrush = selected ? Brushes.White : BrushOf("#3F3F46"),
+            BorderThickness = new Thickness(selected ? 3 : 1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 6, 10, 6),
             Margin = new Thickness(8, 12, 8, 4),
             Cursor = _page == Page.Tagging && group.Category.Length > 0 ? Cursors.Hand : Cursors.Arrow,
             Tag = "category:" + group.Category,
-            AllowDrop = _page == Page.Tagging,
             Child = new TextBlock
             {
                 Text = display,
                 FontSize = 16,
                 FontWeight = FontWeights.Bold,
-                Foreground = Brushes.White
+                Foreground = ForegroundFor(headerColor)
             }
         };
         if (_page == Page.Tagging)
         {
             var categoryName = group.Category;
-            header.PreviewMouseLeftButtonDown += CategoryHeader_MouseDown;
-            header.PreviewMouseMove += CategoryHeader_MouseMove;
+            header.PreviewMouseLeftButtonDown += Reorder_MouseDown;
+            header.PreviewMouseMove += Reorder_MouseMove;
             header.PreviewMouseLeftButtonUp += (_, _) =>
             {
-                if (_dragMoved)
-                {
-                    _dragMoved = false;
+                if (_reorder != null || _dragMoved)
                     return;
-                }
-
                 SelectCategory(categoryName);
             };
-            header.Drop += Category_Drop;
-            header.DragOver += Drag_Over;
         }
 
         var panel = new StackPanel();
         panel.Children.Add(header);
         foreach (var tag in group.Tags)
             panel.Children.Add(CreateTagButton(tag, selection));
-        panel.AllowDrop = _page == Page.Tagging;
         panel.Tag = "category:" + group.Category;
-        if (_page == Page.Tagging)
-        {
-            panel.Drop += Category_Drop;
-            panel.DragOver += Drag_Over;
-        }
 
         return new Border { Child = panel, Tag = "category:" + group.Category };
     }
@@ -313,6 +301,7 @@ public partial class MainWindow
         };
         var mark = _page == Page.Tagging ? MarkState(tag, selection) : TagMarkState.NoSelection;
         var managing = _page == Page.Tagging && !_categorySelected && _currentTagId == tag.Id;
+        var chosen = managing || filtered || mark == TagMarkState.All;
         var label = tag.Name;
         if (filtered || mark == TagMarkState.All)
             label = "✓ " + tag.Name;
@@ -323,17 +312,16 @@ public partial class MainWindow
         {
             Content = label,
             Style = (Style)FindResource("TagButton"),
-            Tag = tag.Id,
+            Tag = "tag:" + tag.Id,
             FontSize = 16,
             Background = BrushOf(tag.Color),
             Foreground = ForegroundFor(tag.Color),
-            BorderBrush = managing
+            BorderBrush = chosen
                 ? Brushes.White
                 : mark == TagMarkState.Partial
                     ? new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A))
-                    : filtered || mark == TagMarkState.All ? Brushes.White : Darker(tag.Color),
-            BorderThickness = new Thickness(managing ? 2 : 1),
-            AllowDrop = _page == Page.Tagging,
+                    : Darker(tag.Color),
+            BorderThickness = new Thickness(chosen ? 3 : mark == TagMarkState.Partial ? 2 : 1),
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
                 Color = Colors.Black,
@@ -358,10 +346,8 @@ public partial class MainWindow
         };
         if (_page == Page.Tagging)
         {
-            button.PreviewMouseLeftButtonDown += Tag_MouseDown;
-            button.PreviewMouseMove += Tag_MouseMove;
-            button.Drop += Tag_Drop;
-            button.DragOver += Drag_Over;
+            button.PreviewMouseLeftButtonDown += Reorder_MouseDown;
+            button.PreviewMouseMove += Reorder_MouseMove;
         }
 
         return button;
@@ -383,102 +369,6 @@ public partial class MainWindow
         }
 
         RebuildTags();
-    }
-
-    private void CategoryHeader_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        _pressPoint = e.GetPosition(null);
-        _dragMoved = false;
-    }
-
-    private void CategoryHeader_MouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || sender is not FrameworkElement element)
-            return;
-        if ((element.Tag as string)?.StartsWith("category:", StringComparison.Ordinal) != true)
-            return;
-        var category = ((string)element.Tag)["category:".Length..];
-        if (category.Length == 0)
-            return;
-        if (!MovedEnough(e.GetPosition(null)))
-            return;
-
-        _dragMoved = true;
-        DragDrop.DoDragDrop(element, new DataObject(typeof(string), "category:" + category), DragDropEffects.Move);
-    }
-
-    private void Tag_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        _pressPoint = e.GetPosition(null);
-        _dragMoved = false;
-    }
-
-    private void Tag_MouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || sender is not FrameworkElement element || element.Tag is not string id)
-            return;
-        if (!MovedEnough(e.GetPosition(null)))
-            return;
-
-        _dragMoved = true;
-        DragDrop.DoDragDrop(element, new DataObject(typeof(string), "tag:" + id), DragDropEffects.Move);
-    }
-
-    private bool MovedEnough(Point point)
-        => Math.Abs(point.X - _pressPoint.X) > 6 || Math.Abs(point.Y - _pressPoint.Y) > 6;
-
-    private void Drag_Over(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Move : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void Category_Drop(object sender, DragEventArgs e)
-    {
-        if (sender is not FrameworkElement element || element.Tag is not string marker || !marker.StartsWith("category:", StringComparison.Ordinal))
-            return;
-        var category = marker["category:".Length..];
-        AcceptDrop(e.Data.GetData(typeof(string)) as string, category, int.MaxValue);
-        e.Handled = true;
-    }
-
-    private void Tag_Drop(object sender, DragEventArgs e)
-    {
-        if (sender is not FrameworkElement element || element.Tag is not string tagId)
-            return;
-        var target = _store.FindById(tagId);
-        if (target == null)
-            return;
-        var siblings = _store.GetTags().Where(item => item.Category == target.Category).Select(item => item.Id).ToList();
-        var index = siblings.IndexOf(tagId);
-        AcceptDrop(e.Data.GetData(typeof(string)) as string, target.Category, index < 0 ? 0 : index);
-        e.Handled = true;
-    }
-
-    private void AcceptDrop(string? payload, string category, int index)
-    {
-        if (string.IsNullOrEmpty(payload))
-            return;
-
-        try
-        {
-            if (payload.StartsWith("tag:", StringComparison.Ordinal))
-            {
-                _store.MoveTag(payload["tag:".Length..], category, index);
-                Status(category.Length == 0 ? "已把标签移到「未分类」。" : "已更新标签的分类或顺序。");
-            }
-            else if (payload.StartsWith("category:", StringComparison.Ordinal) && category.Length > 0)
-            {
-                _store.MoveCategoryBefore(payload["category:".Length..], category);
-                Status("已调整标签分类的顺序。");
-            }
-
-            RebuildTags();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
     }
 
     private static Brush Darker(string hex)
@@ -626,17 +516,45 @@ public partial class MainWindow
         }
     }
 
+    private static readonly SolidColorBrush NearBlack = Freeze(Color.FromRgb(0x11, 0x11, 0x11));
+
     private static Brush ForegroundFor(string hex)
     {
         try
         {
             var color = (Color)ColorConverter.ConvertFromString(hex);
-            var luminance = (0.299 * color.R + 0.587 * color.G + 0.114 * color.B) / 255d;
-            return luminance > 0.62 ? Brushes.Black : Brushes.White;
+            return Contrast(color, Colors.White) >= Contrast(color, NearBlack.Color)
+                ? Brushes.White
+                : NearBlack;
         }
         catch
         {
             return Brushes.White;
         }
+    }
+
+    private static double Contrast(Color background, Color foreground)
+    {
+        var lighter = Math.Max(RelativeLuminance(background), RelativeLuminance(foreground));
+        var darker = Math.Min(RelativeLuminance(background), RelativeLuminance(foreground));
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte value)
+        {
+            var s = value / 255d;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+    }
+
+    private static SolidColorBrush Freeze(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 }

@@ -414,9 +414,17 @@ public partial class MainWindow
 
     private void FileCell_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_page != Page.Tagging)
-            return;
         if (sender is not FrameworkElement element || element.DataContext is not FileItemVm file)
+            return;
+
+        if (e.ClickCount >= 2)
+        {
+            e.Handled = true;
+            OpenMediaFile(file.FullPath);
+            return;
+        }
+
+        if (_page != Page.Tagging)
             return;
 
         e.Handled = true;
@@ -445,6 +453,22 @@ public partial class MainWindow
 
         RebuildTags();
         Status("已选择 " + SelectedFiles().Count + " 个文件。");
+    }
+
+    private void OpenMediaFile(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
     }
 
     private void SelectAllFiles_Click(object sender, RoutedEventArgs e)

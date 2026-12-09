@@ -59,11 +59,20 @@ public sealed class RulesTests
     }
 
     [Fact]
+    public void New_tag_palette_has_the_thirty_approved_colors()
+    {
+        Assert.Equal(30, ColorCode.Suggestions.Count);
+        Assert.Equal("#C74375", ColorCode.Suggestions[0]);
+        Assert.Equal("#AD5E99", ColorCode.Suggestions[29]);
+        Assert.Equal("#C74375", ColorCode.DefaultFor(0));
+    }
+
+    [Fact]
     public void Version_is_declared_only_in_directory_build_props()
     {
         var root = FindRepositoryRoot();
         var props = File.ReadAllText(System.IO.Path.Combine(root, "Directory.Build.props"));
-        Assert.Contains("<Version>0.1.2</Version>", props);
+        Assert.Contains("<Version>0.1.3</Version>", props);
 
         foreach (var project in Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
         {
@@ -72,7 +81,7 @@ public sealed class RulesTests
         }
 
         var changelog = File.ReadAllText(System.IO.Path.Combine(root, "CHANGELOG.md"));
-        Assert.Contains("## [0.1.2]", changelog);
+        Assert.Contains("## [0.1.3]", changelog);
     }
 
     private static string FindRepositoryRoot()

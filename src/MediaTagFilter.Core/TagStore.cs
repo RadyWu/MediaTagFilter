@@ -97,6 +97,12 @@ public sealed class TagStore
             MoveCategoryBeforeCore(name, beforeName);
     }
 
+    public void MoveCategoryTo(string name, int index)
+    {
+        lock (_gate)
+            MoveCategoryToCore(name, index);
+    }
+
     public void MoveTag(string id, string? category, int index)
     {
         lock (_gate)
@@ -753,19 +759,33 @@ public sealed class TagStore
         var to = RequireCategory(beforeName);
         if (from == to)
             return;
+        if (from < to)
+            to--;
+        MoveCategoryToCore(name, to);
+    }
+
+    private void MoveCategoryToCore(string name, int index)
+    {
+        var from = RequireCategory(name);
+        if (index < 0)
+            index = 0;
+        if (index > _categories.Count)
+            index = _categories.Count;
+        if (from == index)
+            return;
 
         var moving = _categories[from];
         _categories.RemoveAt(from);
-        if (from < to)
-            to--;
-        _categories.Insert(to, moving);
+        if (index > _categories.Count)
+            index = _categories.Count;
+        _categories.Insert(index, moving);
         try
         {
             SaveIndex();
         }
         catch
         {
-            _categories.RemoveAt(to);
+            _categories.Remove(moving);
             _categories.Insert(from, moving);
             throw;
         }
