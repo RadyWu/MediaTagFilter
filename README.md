@@ -4,7 +4,7 @@ MediaTagFilter 是一个绿色、便携的 Windows 桌面工具，用来给照�
 
 它只在自己的程序文件夹里保存标签。它**不会**修改、重命名或移动媒体文件，也**不会**在媒体所在的磁盘上写任何东西。
 
-当前版本：**0.1.5**。程序里显示的版本号只来自 [`Directory.Build.props`](Directory.Build.props) 的 `<Version>`，窗口标题也会显示它。
+当前版本：**0.1.6**。程序里显示的版本号只来自 [`Directory.Build.props`](Directory.Build.props) 的 `<Version>`，窗口标题也会显示它。
 
 ## 它能做什么
 
