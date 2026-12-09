@@ -9,8 +9,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MediaTagFilter</AssemblyName>
     <RootNamespace>MediaTagFilter</RootNamespace>
+    <ApplicationIcon>Assets\MediaTagFilter.ico</ApplicationIcon>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\MediaTagFilter.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MediaTagFilter.Core\MediaTagFilter.Core.csproj" />
   </ItemGroup>
