@@ -17,7 +17,9 @@ public partial class MainWindow
             return;
 
         var color = ColorCode.Suggestions[Random.Shared.Next(ColorCode.Suggestions.Count)];
-        var initialCategory = _categorySelected && _selectedCategory.Length > 0 ? _selectedCategory : "";
+        var keepCategory = _categorySelected && _selectedCategory.Length > 0;
+        var keptCategory = _selectedCategory;
+        var initialCategory = keepCategory ? keptCategory : "";
         var result = Dialogs.EditTag(this, "新建标签", "", initialCategory, color, _store.GetCategories());
         if (result == null)
             return;
@@ -25,8 +27,17 @@ public partial class MainWindow
         try
         {
             var tag = _store.CreateTag(result.Name, result.Category, result.Color);
-            _currentTagId = tag.Id;
-            _categorySelected = false;
+            if (keepCategory)
+            {
+                _categorySelected = true;
+                _selectedCategory = keptCategory;
+                _currentTagId = null;
+            }
+            else
+            {
+                _currentTagId = tag.Id;
+                _categorySelected = false;
+            }
             AfterLibraryChanged();
             Status("已新建标签「" + tag.Name + "」。");
         }
