@@ -141,6 +141,35 @@
                   <Setter Property="BorderThickness" Value="0,0,1,1"/>
                   <Setter Property="Padding" Value="8,6"/>
                   <Setter Property="FontSize" Value="16"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="GridViewColumnHeader">
+                        <Border x:Name="HeaderBorder"
+                                Background="#242424"
+                                BorderBrush="#333333"
+                                BorderThickness="0,0,1,1"
+                                Padding="{TemplateBinding Padding}">
+                          <ContentPresenter Content="{TemplateBinding Content}"
+                                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                            VerticalAlignment="Center"
+                                            RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="#242424"/>
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="#F5F5F5"/>
+                            <Setter Property="Foreground" Value="#E5E7EB"/>
+                          </Trigger>
+                          <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="#242424"/>
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="#F5F5F5"/>
+                            <Setter Property="Foreground" Value="#E5E7EB"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
                 </Style>
               </ListView.Resources>
               <ListView.ItemContainerStyle>
@@ -244,7 +273,12 @@
               <TextBlock x:Name="CurrentFolderText" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Foreground="#F5F5F5" TextTrimming="CharacterEllipsis" Text="还没有选择文件夹"/>
             </DockPanel>
             <TextBlock x:Name="FilePaneHint" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
-            <Grid x:Name="FileListHost" SizeChanged="FileListHost_SizeChanged" PreviewMouseWheel="FileListHost_PreviewMouseWheel">
+            <Grid x:Name="FileListHost"
+                  SizeChanged="FileListHost_SizeChanged"
+                  PreviewMouseWheel="FileListHost_PreviewMouseWheel"
+                  PreviewMouseLeftButtonDown="FileListHost_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="FileListHost_PreviewMouseMove"
+                  PreviewMouseLeftButtonUp="FileListHost_PreviewMouseLeftButtonUp">
               <ListBox x:Name="FileList"
                        BorderThickness="0"
                        Background="Transparent"
@@ -286,8 +320,14 @@
                                   BorderThickness="2"
                                   ToolTip="{Binding FileName}"
                                   MouseLeftButtonDown="FileCell_MouseLeftButtonDown"
+                                  ContextMenuOpening="FileCell_ContextMenuOpening"
                                   Loaded="FileCell_Loaded"
                                   DataContextChanged="FileCell_DataContextChanged">
+                            <Border.ContextMenu>
+                              <ContextMenu>
+                                <MenuItem Header="复制" Click="CopySelectedFiles_Click"/>
+                              </ContextMenu>
+                            </Border.ContextMenu>
                             <Border.Style>
                               <Style TargetType="Border">
                                 <Setter Property="Background" Value="#242424"/>
@@ -321,7 +361,30 @@
                                          TextAlignment="Center"
                                          ToolTip="{Binding FileName}"
                                          Foreground="#F5F5F5"
-                                         Margin="0,0,0,8"/>
+                                         Margin="0,0,0,4"/>
+                              <ItemsControl ItemsSource="{Binding TagChips}"
+                                            Width="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                  </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Border Background="{Binding Background}"
+                                            CornerRadius="4"
+                                            Margin="2,2,2,0"
+                                            Padding="5,1"
+                                            MaxWidth="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}">
+                                      <TextBlock Text="{Binding Name}"
+                                                 FontSize="11"
+                                                 Foreground="{Binding Foreground}"
+                                                 TextTrimming="CharacterEllipsis"
+                                                 ToolTip="{Binding Name}"/>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
                             </StackPanel>
                           </Border>
                         </DataTemplate>
@@ -330,6 +393,13 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              <Canvas x:Name="SelectionCanvas" IsHitTestVisible="False">
+                <Rectangle x:Name="SelectionRect"
+                           Visibility="Collapsed"
+                           Stroke="#93C5FD"
+                           StrokeThickness="1"
+                           Fill="#3393C5FD"/>
+              </Canvas>
               <TextBlock x:Name="FileEmpty"
                          TextWrapping="Wrap"
                          TextAlignment="Center"

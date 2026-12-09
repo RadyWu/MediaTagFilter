@@ -17,7 +17,8 @@ public partial class MainWindow
             return;
 
         var color = ColorCode.Suggestions[Random.Shared.Next(ColorCode.Suggestions.Count)];
-        var result = Dialogs.EditTag(this, "新建标签", "", "", color, _store.GetCategories());
+        var initialCategory = _categorySelected && _selectedCategory.Length > 0 ? _selectedCategory : "";
+        var result = Dialogs.EditTag(this, "新建标签", "", initialCategory, color, _store.GetCategories());
         if (result == null)
             return;
 

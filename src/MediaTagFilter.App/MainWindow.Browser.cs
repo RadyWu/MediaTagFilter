@@ -139,6 +139,101 @@ public partial class MainWindow
 
         foreach (var root in _roots)
             root.RefreshChipsRecursive();
+        RebuildFileChips();
+    }
+
+    private readonly Dictionary<string, List<TagChipVm>> _fileChips = new(StringComparer.OrdinalIgnoreCase);
+
+    private void RebuildFileChips()
+    {
+        _fileChips.Clear();
+        foreach (var tag in _store.GetTags())
+        {
+            IReadOnlyList<MediaAddress> addresses;
+            try
+            {
+                addresses = _store.GetAddresses(tag.Id, TagTarget.File);
+            }
+            catch (TagStoreException)
+            {
+                continue;
+            }
+
+            Brush background;
+            try
+            {
+                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tag.Color));
+                background.Freeze();
+            }
+            catch
+            {
+                background = Brushes.Gray;
+            }
+
+            var chip = new TagChipVm
+            {
+                Name = tag.Name,
+                Background = background,
+                Foreground = ForegroundFor(tag.Color)
+            };
+
+            foreach (var address in addresses)
+            {
+                var full = _volumeMap.TryToAbsolute(address);
+                if (full == null)
+                    continue;
+                try
+                {
+                    full = WindowsPath.NormalizeFull(full);
+                }
+                catch (TagStoreException)
+                {
+                    continue;
+                }
+
+                if (!_fileChips.TryGetValue(full, out var list))
+                {
+                    list = [];
+                    _fileChips[full] = list;
+                }
+
+                list.Add(chip);
+            }
+        }
+
+        foreach (var file in _folderFiles)
+        {
+            string key;
+            try
+            {
+                key = WindowsPath.NormalizeFull(file.FullPath);
+            }
+            catch (TagStoreException)
+            {
+                file.SetTagChips([]);
+                continue;
+            }
+
+            file.SetTagChips(_fileChips.TryGetValue(key, out var chips) ? chips : []);
+        }
+
+        UpdateChipBand(_shownFiles.Count > 0 ? _shownFiles : _folderFiles);
+    }
+
+    private void UpdateChipBand(IReadOnlyList<FileItemVm> files)
+    {
+        var maxChips = 0;
+        foreach (var file in files)
+            maxChips = Math.Max(maxChips, file.TagChips.Count);
+        if (maxChips == 0)
+        {
+            Thumbnails.SetChipBand(0);
+            return;
+        }
+
+        var perRow = Math.Max(1, (int)Math.Floor(Thumbnails.NameWidth / 80d));
+        var rows = (maxChips + perRow - 1) / perRow;
+        Thumbnails.SetChipBand(rows * 26d);
     }
 
     private async Task RefreshDirectoriesAsync()
@@ -300,6 +395,7 @@ public partial class MainWindow
         ReleaseFiles();
         _folderFiles.AddRange(files.Select(file => new FileItemVm(file)));
         _fileAnchor = -1;
+        RebuildFileChips();
         ApplyFileView();
     }
 
@@ -318,6 +414,7 @@ public partial class MainWindow
         }
 
         _shownFiles = view.ToList();
+        UpdateChipBand(_shownFiles);
         _columns = -1;
         Reflow();
         var total = _folderFiles.Count;
@@ -388,8 +485,165 @@ public partial class MainWindow
         if (FileListHost == null)
             return;
         Thumbnails.SetSize(e.NewValue);
+        UpdateChipBand(_shownFiles.Count > 0 ? _shownFiles : _folderFiles);
         _columns = -1;
         Reflow();
+    }
+
+    private bool _boxArmed;
+    private bool _boxSelecting;
+    private bool _boxAdditive;
+    private Point _boxOrigin;
+    private HashSet<FileItemVm>? _boxBaseSelection;
+
+    private void FileListHost_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_page != Page.FileFilter || e.ChangedButton != MouseButton.Left || IsScrollBar(e.OriginalSource))
+            return;
+
+        _boxOrigin = e.GetPosition(FileListHost);
+        _boxArmed = true;
+        _boxSelecting = false;
+        _boxAdditive = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        _boxBaseSelection = _boxAdditive ? SelectedFiles().ToHashSet() : null;
+    }
+
+    private void FileListHost_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_boxArmed || _page != Page.FileFilter || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var current = e.GetPosition(FileListHost);
+        var dx = current.X - _boxOrigin.X;
+        var dy = current.Y - _boxOrigin.Y;
+        if (!_boxSelecting && dx * dx + dy * dy < 64)
+            return;
+
+        if (!_boxSelecting)
+        {
+            _boxSelecting = true;
+            FileListHost.CaptureMouse();
+        }
+
+        var rect = new Rect(
+            Math.Min(_boxOrigin.X, current.X),
+            Math.Min(_boxOrigin.Y, current.Y),
+            Math.Abs(dx),
+            Math.Abs(dy));
+        Canvas.SetLeft(SelectionRect, rect.X);
+        Canvas.SetTop(SelectionRect, rect.Y);
+        SelectionRect.Width = Math.Max(1, rect.Width);
+        SelectionRect.Height = Math.Max(1, rect.Height);
+        SelectionRect.Visibility = Visibility.Visible;
+        SelectFilesInRect(rect);
+        e.Handled = true;
+    }
+
+    private void FileListHost_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_boxArmed && !_boxSelecting)
+            return;
+
+        if (_boxSelecting)
+            Status("已选择 " + SelectedFiles().Count + " 个文件。");
+
+        _boxArmed = false;
+        _boxSelecting = false;
+        _boxBaseSelection = null;
+        SelectionRect.Visibility = Visibility.Collapsed;
+        if (FileListHost.IsMouseCaptured)
+            FileListHost.ReleaseMouseCapture();
+    }
+
+    private static bool IsScrollBar(object? source)
+    {
+        var node = source as DependencyObject;
+        while (node != null)
+        {
+            if (node is System.Windows.Controls.Primitives.ScrollBar)
+                return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        return false;
+    }
+
+    private void SelectFilesInRect(Rect viewportRect)
+    {
+        var scroll = FindScrollViewer(FileList);
+        var offsetY = scroll?.VerticalOffset ?? 0;
+        var content = new Rect(viewportRect.X, viewportRect.Y + offsetY, viewportRect.Width, viewportRect.Height);
+        var cellW = Thumbnails.CellWidth;
+        var cellH = Math.Max(1, Thumbnails.CardHeight);
+        var columns = Math.Max(1, _columns);
+        var keep = _boxAdditive ? _boxBaseSelection : null;
+        for (var i = 0; i < _shownFiles.Count; i++)
+        {
+            var row = i / columns;
+            var col = i % columns;
+            var cell = new Rect(col * cellW, row * cellH, cellW, cellH);
+            var hit = content.IntersectsWith(cell);
+            var wasSelected = keep != null && keep.Contains(_shownFiles[i]);
+            _shownFiles[i].IsSelected = hit || wasSelected;
+        }
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if (root is ScrollViewer viewer)
+            return viewer;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private void FileCell_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (_page != Page.FileFilter)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (sender is FrameworkElement element && element.DataContext is FileItemVm file && !file.IsSelected)
+        {
+            ClearFileSelection();
+            file.IsSelected = true;
+            _fileAnchor = _shownFiles.IndexOf(file);
+        }
+
+        var count = SelectedFiles().Count;
+        if (sender is FrameworkElement host && host.ContextMenu?.Items.Count > 0 && host.ContextMenu.Items[0] is MenuItem copy)
+            copy.IsEnabled = count > 0;
+    }
+
+    private void CopySelectedFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var files = SelectedFiles();
+        if (files.Count == 0)
+        {
+            Status("请先选择要复制的文件。");
+            return;
+        }
+
+        try
+        {
+            var paths = new System.Collections.Specialized.StringCollection();
+            foreach (var file in files)
+                paths.Add(file.FullPath);
+            Clipboard.SetFileDropList(paths);
+            Status("已复制 " + files.Count + " 个文件。可以在资源管理器里粘贴。文件本身没有被移动或修改。");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
     }
 
     private void FileListHost_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -417,10 +671,35 @@ public partial class MainWindow
         if (sender is not FrameworkElement element || element.DataContext is not FileItemVm file)
             return;
 
+        if (_boxSelecting)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.ClickCount >= 2)
         {
             e.Handled = true;
             OpenMediaFile(file.FullPath);
+            return;
+        }
+
+        if (_page == Page.FileFilter)
+        {
+            e.Handled = true;
+            var toggle = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            if (toggle)
+            {
+                file.IsSelected = !file.IsSelected;
+            }
+            else
+            {
+                ClearFileSelection();
+                file.IsSelected = true;
+            }
+
+            _fileAnchor = _shownFiles.IndexOf(file);
+            Status("已选择 " + SelectedFiles().Count + " 个文件。");
             return;
         }
 

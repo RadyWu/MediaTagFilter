@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using MediaTagFilter.Core;
@@ -17,6 +18,16 @@ public sealed class FileItemVm : INotifyPropertyChanged
         FileName = WindowsPath.FileName(fullPath);
         var extension = MediaFileTypes.ExtensionOf(fullPath);
         ExtensionLabel = extension.Length > 1 ? extension[1..].ToUpperInvariant() : "FILE";
+        TagChips = [];
+    }
+
+    public ObservableCollection<TagChipVm> TagChips { get; }
+
+    public void SetTagChips(IReadOnlyList<TagChipVm> chips)
+    {
+        TagChips.Clear();
+        foreach (var chip in chips)
+            TagChips.Add(chip);
     }
 
     public string FullPath { get; }
@@ -75,8 +86,11 @@ public sealed class ThumbnailLayout : INotifyPropertyChanged
     public const double Default = 168;
 
     private double _imageSize = Default;
+    private double _chipBand;
 
     public double ImageSize => _imageSize;
+
+    public double ChipBandHeight => _chipBand;
 
     public double CardWidth => _imageSize + 16;
 
@@ -90,7 +104,17 @@ public sealed class ThumbnailLayout : INotifyPropertyChanged
 
     public double NameWidth => _imageSize;
 
-    public double CardHeight => 8 + _imageSize + 4 + NameHeight + 8;
+    public double CardHeight => 8 + _imageSize + 4 + NameHeight + _chipBand + 8;
+
+    public void SetChipBand(double height)
+    {
+        var next = Math.Max(0, height);
+        if (Math.Abs(next - _chipBand) < 0.5)
+            return;
+        _chipBand = next;
+        OnPropertyChanged(nameof(ChipBandHeight));
+        OnPropertyChanged(nameof(CardHeight));
+    }
 
     public void SetSize(double size)
     {
@@ -106,6 +130,7 @@ public sealed class ThumbnailLayout : INotifyPropertyChanged
         OnPropertyChanged(nameof(NameHeight));
         OnPropertyChanged(nameof(NameWidth));
         OnPropertyChanged(nameof(CardHeight));
+        OnPropertyChanged(nameof(ChipBandHeight));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
