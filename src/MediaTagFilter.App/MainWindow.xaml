@@ -1,0 +1,432 @@
+<Window x:Class="MediaTagFilter.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MediaTagFilter"
+        Icon="pack://application:,,,/Assets/MediaTagFilter.ico"
+        Width="1180"
+        Height="760"
+        MinWidth="960"
+        MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="#121212"
+        Foreground="#F5F5F5"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        FontSize="16">
+  <Window.Resources>
+    <Style x:Key="ColumnSplitter" TargetType="GridSplitter">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="ResizeDirection" Value="Columns"/>
+      <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+      <Setter Property="Cursor" Value="SizeWE"/>
+      <Setter Property="Background" Value="#3F3F46"/>
+      <Setter Property="ShowsPreview" Value="False"/>
+    </Style>
+    <HierarchicalDataTemplate x:Key="DirectoryNodeTemplate" ItemsSource="{Binding Children}">
+      <Border x:Name="Head" Background="Transparent" Padding="4,3" CornerRadius="4">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" Foreground="#F5F5F5"/>
+          <ItemsControl ItemsSource="{Binding TagChips}" VerticalAlignment="Center" Focusable="False" IsHitTestVisible="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{Binding Background}" CornerRadius="4" Margin="6,0,0,0" Padding="5,1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{Binding Foreground}"/>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <HierarchicalDataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+          <Setter TargetName="Head" Property="Background" Value="#1D4ED8"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
+          <Setter TargetName="Head" Property="Opacity" Value="0.65"/>
+        </DataTrigger>
+      </HierarchicalDataTemplate.Triggers>
+    </HierarchicalDataTemplate>
+    <Style x:Key="DirectoryTreeItem" TargetType="TreeViewItem">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+      <Setter Property="Foreground" Value="#F5F5F5"/>
+      <Setter Property="Padding" Value="1"/>
+      <EventSetter Event="PreviewMouseLeftButtonDown" Handler="FolderTreeItem_PreviewMouseLeftButtonDown"/>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#0E0E0E" Padding="16,12" BorderBrush="#2A2A2A" BorderThickness="0,0,0,1">
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="TabDirectories" Content="目录过滤器" Style="{StaticResource TabButton}" Click="TabDirectories_Click" ToolTip="只列出带有所选标签的文件夹"/>
+        <Button x:Name="TabFiles" Content="文件过滤器" Style="{StaticResource TabButton}" Click="TabFiles_Click" ToolTip="浏览任意文件夹，再按标签筛选里面的照片和视频"/>
+        <Button x:Name="TabTagging" Content="打标签" Style="{StaticResource TabButton}" Click="TabTagging_Click" ToolTip="给选中的文件夹或文件记录标签"/>
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="#0E0E0E" Padding="12,6" BorderBrush="#2A2A2A" BorderThickness="0,1,0,0">
+      <DockPanel LastChildFill="True">
+        <TextBlock x:Name="DataPathText" DockPanel.Dock="Right" Foreground="#A1A1AA" Margin="16,0,0,0" FontSize="16"/>
+        <TextBlock x:Name="StatusText" Foreground="#E5E7EB" TextTrimming="CharacterEllipsis" FontSize="16"/>
+      </DockPanel>
+    </Border>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="320" MinWidth="200"/>
+        <ColumnDefinition Width="6"/>
+        <ColumnDefinition Width="*" MinWidth="280"/>
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Background="#161616">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0">
+            <WrapPanel>
+              <Button x:Name="NewTagButton" Content="新建标签" Click="CreateTag_Click" ToolTip="输入名称，并选择标签分类。颜色使用该分类的颜色。"/>
+              <Button x:Name="NewCategoryButton" Content="新建分类" Click="CreateCategory_Click"/>
+              <Button x:Name="RenameCategoryButton" Content="重命名分类" Click="RenameCategory_Click" Visibility="Collapsed"/>
+              <Button x:Name="CategoryColorButton" Content="分类颜色" Click="CategoryColor_Click" Visibility="Collapsed" ToolTip="给当前分类选一个颜色。里面的标签都会用这个颜色。"/>
+              <Button x:Name="DeleteCategoryButton" Content="删除分类" Click="DeleteCategory_Click" Visibility="Collapsed"/>
+              <Button x:Name="EditTagButton" Content="修改标签" Click="EditTag_Click" Visibility="Collapsed"/>
+              <Button x:Name="DeleteTagButton" Content="删除标签" Click="DeleteTag_Click" Visibility="Collapsed"/>
+              <Button x:Name="ResetButton" Content="重置" Click="Reset_Click" FontWeight="Bold" Background="#2563EB" Foreground="White" BorderBrush="#1D4ED8" ToolTip="清空已选的筛选标签。"/>
+            </WrapPanel>
+            <TextBlock x:Name="CurrentTagText" Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,2,0,6" FontSize="16"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Margin="10,0,10,10">
+            <Button Content="刷新磁盘" HorizontalAlignment="Stretch" FontSize="16" Click="RefreshVolumes_Click" ToolTip="重新读取卷序列号和盘符。不会扫描照片。"/>
+            <Button Content="关于" HorizontalAlignment="Stretch" FontSize="16" Click="About_Click"/>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="TagListPanel" Margin="4,0,4,8"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+
+      <Grid Grid.Column="2" Margin="12">
+        <DockPanel x:Name="DirectoryFilterPage">
+          <TextBlock x:Name="DirectoryFilterHint" DockPanel.Dock="Top" Margin="4,0,4,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="280" MinWidth="160"/>
+              <ColumnDefinition Width="6"/>
+              <ColumnDefinition Width="*" MinWidth="220"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Grid.Column="0" Margin="0,0,4,0">
+              <TextBlock DockPanel.Dock="Top" Text="文件夹（不按标签隐藏）" FontWeight="Bold" Margin="4,0,4,8" Foreground="#F5F5F5"/>
+              <TreeView x:Name="FilterFolderTree"
+                        BorderBrush="#2A2A2A"
+                        Background="#181818"
+                        Foreground="#F5F5F5"
+                        ItemTemplate="{StaticResource DirectoryNodeTemplate}"
+                        ItemContainerStyle="{StaticResource DirectoryTreeItem}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+            <Grid Grid.Column="2">
+            <ListView x:Name="DirectoryList" Background="#181818" Foreground="#F5F5F5" BorderBrush="#2A2A2A" MouseDoubleClick="DirectoryList_MouseDoubleClick">
+              <ListView.Resources>
+                <Style TargetType="GridViewColumnHeader">
+                  <Setter Property="Background" Value="#242424"/>
+                  <Setter Property="Foreground" Value="#E5E7EB"/>
+                  <Setter Property="BorderBrush" Value="#333333"/>
+                  <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                  <Setter Property="Padding" Value="8,6"/>
+                  <Setter Property="FontSize" Value="16"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="GridViewColumnHeader">
+                        <Grid>
+                          <Border x:Name="HeaderBorder"
+                                  Background="#242424"
+                                  BorderBrush="#333333"
+                                  BorderThickness="0,0,1,1"
+                                  Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                          </Border>
+                          <Thumb x:Name="PART_HeaderGripper"
+                                 HorizontalAlignment="Right"
+                                 Width="8"
+                                 Margin="0,0,-4,0"
+                                 Cursor="SizeWE"
+                                 Background="Transparent">
+                            <Thumb.Template>
+                              <ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent"/>
+                              </ControlTemplate>
+                            </Thumb.Template>
+                          </Thumb>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="#242424"/>
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="#F5F5F5"/>
+                            <Setter Property="Foreground" Value="#E5E7EB"/>
+                          </Trigger>
+                          <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="#242424"/>
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="#F5F5F5"/>
+                            <Setter Property="Foreground" Value="#E5E7EB"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListView.Resources>
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                  <Setter Property="Foreground" Value="#F5F5F5"/>
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="FontSize" Value="16"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  <Setter Property="Padding" Value="6,4"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="Row"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                          <GridViewRowPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                              <Condition Property="IsMouseOver" Value="True"/>
+                              <Condition Property="IsSelected" Value="False"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Row" Property="BorderBrush" Value="#F5F5F5"/>
+                            <Setter TargetName="Row" Property="Background" Value="Transparent"/>
+                          </MultiTrigger>
+                          <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#1D4ED8"/>
+                            <Setter TargetName="Row" Property="BorderBrush" Value="#93C5FD"/>
+                            <Setter Property="Foreground" Value="White"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListView.ItemContainerStyle>
+              <ListView.View>
+                <GridView>
+                  <GridViewColumn Header="名称" Width="260" DisplayMemberBinding="{Binding Name}"/>
+                  <GridViewColumn Header="路径" Width="560" DisplayMemberBinding="{Binding FullPath}"/>
+                </GridView>
+              </ListView.View>
+            </ListView>
+            <TextBlock x:Name="DirectoryEmpty"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Margin="32"
+                       Foreground="#A1A1AA"
+                       Visibility="Collapsed"/>
+            </Grid>
+          </Grid>
+        </DockPanel>
+
+        <Grid x:Name="BrowserPage" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280" MinWidth="160"/>
+            <ColumnDefinition Width="6"/>
+            <ColumnDefinition Width="*" MinWidth="220"/>
+          </Grid.ColumnDefinitions>
+
+          <DockPanel Grid.Column="0" Margin="0,0,4,0">
+            <TextBlock DockPanel.Dock="Top" Text="文件夹（点箭头或双击展开，不会过滤）" FontWeight="Bold" Margin="4,0,4,8" Foreground="#F5F5F5"/>
+            <TreeView x:Name="FolderTree"
+                      BorderBrush="#2A2A2A"
+                      Background="#181818"
+                      Foreground="#F5F5F5"
+                      ItemTemplate="{StaticResource DirectoryNodeTemplate}"
+                      ItemContainerStyle="{StaticResource DirectoryTreeItem}"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </DockPanel>
+
+          <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+
+          <DockPanel Grid.Column="2">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="缩略图" VerticalAlignment="Center" Foreground="#A1A1AA" Margin="0,0,8,0"/>
+                <Slider x:Name="ThumbSizeSlider"
+                        Width="150"
+                        Minimum="96"
+                        Maximum="320"
+                        Value="168"
+                        SmallChange="8"
+                        LargeChange="32"
+                        VerticalAlignment="Center"
+                        ToolTip="拖动改变缩略图大小。在图片上按住 Ctrl 并滚动鼠标滚轮也可以。"
+                        ValueChanged="ThumbSizeSlider_ValueChanged"/>
+                <Button x:Name="SelectAllButton"
+                        Content="全选当前文件"
+                        Margin="12,0,0,0"
+                        Click="SelectAllFiles_Click"
+                        Visibility="Collapsed"
+                        ToolTip="只选中当前文件夹里显示的照片和视频，不进入子文件夹。"/>
+              </StackPanel>
+              <TextBlock x:Name="CurrentFolderText" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Foreground="#F5F5F5" TextTrimming="CharacterEllipsis" Text="还没有选择文件夹"/>
+            </DockPanel>
+            <TextBlock x:Name="FilePaneHint" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
+            <Grid x:Name="FileListHost"
+                  SizeChanged="FileListHost_SizeChanged"
+                  PreviewMouseWheel="FileListHost_PreviewMouseWheel"
+                  PreviewMouseLeftButtonDown="FileListHost_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="FileListHost_PreviewMouseMove"
+                  PreviewMouseLeftButtonUp="FileListHost_PreviewMouseLeftButtonUp">
+              <ListBox x:Name="FileList"
+                       BorderThickness="0"
+                       Background="Transparent"
+                       HorizontalContentAlignment="Stretch"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.CanContentScroll="True"
+                       VirtualizingPanel.IsVirtualizing="True"
+                       VirtualizingPanel.VirtualizationMode="Recycling"
+                       VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                          <ContentPresenter/>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <ItemsControl ItemsSource="{Binding Cells}" Focusable="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Width="{Binding Thumbnails.CardWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  Height="{Binding Thumbnails.CardHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  Margin="4"
+                                  CornerRadius="8"
+                                  BorderThickness="2"
+                                  ToolTip="{Binding FileName}"
+                                  MouseLeftButtonDown="FileCell_MouseLeftButtonDown"
+                                  ContextMenuOpening="FileCell_ContextMenuOpening"
+                                  Loaded="FileCell_Loaded"
+                                  DataContextChanged="FileCell_DataContextChanged">
+                            <Border.ContextMenu>
+                              <ContextMenu>
+                                <MenuItem Header="复制" Click="CopySelectedFiles_Click"/>
+                              </ContextMenu>
+                            </Border.ContextMenu>
+                            <Border.Style>
+                              <Style TargetType="Border">
+                                <Setter Property="Background" Value="#242424"/>
+                                <Setter Property="BorderBrush" Value="#3A3A3A"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="Background" Value="#172554"/>
+                                    <Setter Property="BorderBrush" Value="#60A5FA"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </Border.Style>
+                            <StackPanel>
+                              <Grid Width="{Binding Thumbnails.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Height="{Binding Thumbnails.ImageSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Margin="8,8,8,4"
+                                    Background="#1A1A1A">
+                                <TextBlock Text="{Binding ExtensionLabel}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Foreground="#9CA3AF"
+                                           FontWeight="Bold"/>
+                                <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                              </Grid>
+                              <TextBlock Text="{Binding FileName}"
+                                         Width="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         MaxHeight="{Binding Thumbnails.NameHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         FontSize="{Binding Thumbnails.NameFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         TextWrapping="Wrap"
+                                         TextTrimming="CharacterEllipsis"
+                                         TextAlignment="Center"
+                                         ToolTip="{Binding FileName}"
+                                         Foreground="#F5F5F5"
+                                         Margin="0,0,0,4"/>
+                              <ItemsControl ItemsSource="{Binding TagChips}"
+                                            Width="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                  </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Border Background="{Binding Background}"
+                                            CornerRadius="4"
+                                            Margin="2,2,2,0"
+                                            Padding="5,1"
+                                            MaxWidth="{Binding Thumbnails.NameWidth, RelativeSource={RelativeSource AncestorType=Window}}">
+                                      <TextBlock Text="{Binding Name}"
+                                                 FontSize="11"
+                                                 Foreground="{Binding Foreground}"
+                                                 TextTrimming="CharacterEllipsis"
+                                                 ToolTip="{Binding Name}"/>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Canvas x:Name="SelectionCanvas" IsHitTestVisible="False">
+                <Rectangle x:Name="SelectionRect"
+                           Visibility="Collapsed"
+                           Stroke="#93C5FD"
+                           StrokeThickness="1"
+                           Fill="#3393C5FD"/>
+              </Canvas>
+              <TextBlock x:Name="FileEmpty"
+                         TextWrapping="Wrap"
+                         TextAlignment="Center"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Margin="32"
+                         Foreground="#A1A1AA"
+                         Visibility="Collapsed"/>
+            </Grid>
+          </DockPanel>
+        </Grid>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

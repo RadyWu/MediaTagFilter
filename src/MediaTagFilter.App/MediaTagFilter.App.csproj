@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>MediaTagFilter</AssemblyName>
+    <RootNamespace>MediaTagFilter</RootNamespace>
+    <ApplicationIcon>Assets\MediaTagFilter.ico</ApplicationIcon>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\MediaTagFilter.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MediaTagFilter.Core\MediaTagFilter.Core.csproj" />
+  </ItemGroup>
+</Project>

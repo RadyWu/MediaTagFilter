@@ -1,0 +1,45 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test
+        run: dotnet test MediaTagFilter.sln -c Release --verbosity normal
+
+      - name: Publish portable build
+        run: >
+          dotnet publish src/MediaTagFilter.App/MediaTagFilter.App.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=false
+          -p:DebugType=embedded
+          -o ${{ github.workspace }}/artifacts/MediaTagFilter-win-x64
+
+      - name: Confirm executable
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "artifacts/MediaTagFilter-win-x64/MediaTagFilter.exe")) {
+            throw "MediaTagFilter.exe was not produced."
+          }
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MediaTagFilter-win-x64
+          path: artifacts/MediaTagFilter-win-x64
+          if-no-files-found: error
