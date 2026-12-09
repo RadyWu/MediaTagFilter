@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         Title = "MediaTagFilter " + AppVersion.Current;
         DataPathText.Text = "标签数据：" + store.DataDirectory;
         FolderTree.ItemsSource = _roots;
+        FilterFolderTree.ItemsSource = _roots;
         ShowPage(Page.DirectoryFilter);
         Loaded += async (_, _) => await RefreshVolumesAsync();
     }
@@ -67,7 +68,7 @@ public partial class MainWindow : Window
         StyleTab(TabDirectories, page == Page.DirectoryFilter);
         StyleTab(TabFiles, page == Page.FileFilter);
         StyleTab(TabTagging, page == Page.Tagging);
-        DirectoryFilterHint.Text = "这里只列出文件夹，不列出文件。点选多个标签时，文件夹必须同时带有这些标签。没选标签时，显示所有打过标签的文件夹。点「重置」清空选择。双击一行，用资源管理器打开。";
+        DirectoryFilterHint.Text = "左边是全部文件夹，不会按标签隐藏，名字后面是这个文件夹自己的标签。右边只列出符合筛选的文件夹。点选多个标签时要同时满足。没选标签时，右边显示所有打过标签的文件夹。点「重置」清空选择。双击右边一行，用资源管理器打开。";
         if (page == Page.FileFilter)
             FilePaneHint.Text = "左侧可以打开任意文件夹，不会按标签隐藏文件夹。右侧先显示该文件夹里的照片和视频；点了标签之后，只留下同时带有这些标签的文件。只显示缩略图和文件名。";
         else if (page == Page.Tagging)

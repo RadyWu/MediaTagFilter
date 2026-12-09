@@ -18,6 +18,7 @@ public sealed class DirNode : INotifyPropertyChanged
         DisplayName = displayName;
         IsPlaceholder = placeholder;
         Children = [];
+        TagChips = [];
     }
 
     public static DirNode Create(string fullPath, string displayName) => new(fullPath, displayName, false);
@@ -31,6 +32,27 @@ public sealed class DirNode : INotifyPropertyChanged
     public bool IsPlaceholder { get; }
 
     public ObservableCollection<DirNode> Children { get; }
+
+    public ObservableCollection<TagChipVm> TagChips { get; }
+
+    public Func<string, IReadOnlyList<TagChipVm>>? ChipLookup { get; set; }
+
+    public void RefreshChips()
+    {
+        TagChips.Clear();
+        if (IsPlaceholder || ChipLookup == null)
+            return;
+
+        foreach (var chip in ChipLookup(FullPath))
+            TagChips.Add(chip);
+    }
+
+    public void RefreshChipsRecursive()
+    {
+        RefreshChips();
+        foreach (var child in Children)
+            child.RefreshChipsRecursive();
+    }
 
     public bool IsSelected
     {
@@ -95,7 +117,9 @@ public sealed class DirNode : INotifyPropertyChanged
             }
 
             var child = Create(normalized, WindowsPath.FileName(normalized));
+            child.ChipLookup = ChipLookup;
             child.ArmExpander();
+            child.RefreshChips();
             Children.Add(child);
         }
     }
@@ -120,4 +144,13 @@ public sealed class DirNode : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public sealed class TagChipVm
+{
+    public required string Name { get; init; }
+
+    public required Brush Background { get; init; }
+
+    public required Brush Foreground { get; init; }
 }

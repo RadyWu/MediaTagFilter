@@ -14,6 +14,53 @@
         TextOptions.TextFormattingMode="Display"
         FontFamily="Microsoft YaHei UI, Segoe UI"
         FontSize="16">
+  <Window.Resources>
+    <Style x:Key="ColumnSplitter" TargetType="GridSplitter">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="ResizeDirection" Value="Columns"/>
+      <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+      <Setter Property="Cursor" Value="SizeWE"/>
+      <Setter Property="Background" Value="#3F3F46"/>
+      <Setter Property="ShowsPreview" Value="False"/>
+    </Style>
+    <HierarchicalDataTemplate x:Key="DirectoryNodeTemplate" ItemsSource="{Binding Children}">
+      <Border x:Name="Head" Background="Transparent" Padding="4,3" CornerRadius="4">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" Foreground="#F5F5F5"/>
+          <ItemsControl ItemsSource="{Binding TagChips}" VerticalAlignment="Center" Focusable="False" IsHitTestVisible="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{Binding Background}" CornerRadius="4" Margin="6,0,0,0" Padding="5,1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{Binding Foreground}"/>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <HierarchicalDataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+          <Setter TargetName="Head" Property="Background" Value="#1D4ED8"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
+          <Setter TargetName="Head" Property="Opacity" Value="0.65"/>
+        </DataTrigger>
+      </HierarchicalDataTemplate.Triggers>
+    </HierarchicalDataTemplate>
+    <Style x:Key="DirectoryTreeItem" TargetType="TreeViewItem">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+      <Setter Property="Foreground" Value="#F5F5F5"/>
+      <Setter Property="Padding" Value="1"/>
+      <EventSetter Event="PreviewMouseLeftButtonDown" Handler="FolderTreeItem_PreviewMouseLeftButtonDown"/>
+    </Style>
+  </Window.Resources>
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="#0E0E0E" Padding="16,12" BorderBrush="#2A2A2A" BorderThickness="0,0,0,1">
       <StackPanel Orientation="Horizontal">
@@ -32,11 +79,12 @@
 
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="320"/>
-        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="320" MinWidth="200"/>
+        <ColumnDefinition Width="6"/>
+        <ColumnDefinition Width="*" MinWidth="280"/>
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Background="#161616" BorderBrush="#2A2A2A" BorderThickness="0,0,1,0">
+      <Border Grid.Column="0" Background="#161616">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0">
             <WrapPanel>
@@ -60,10 +108,29 @@
         </DockPanel>
       </Border>
 
-      <Grid Grid.Column="1" Margin="12">
+      <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+
+      <Grid Grid.Column="2" Margin="12">
         <DockPanel x:Name="DirectoryFilterPage">
           <TextBlock x:Name="DirectoryFilterHint" DockPanel.Dock="Top" Margin="4,0,4,8" TextWrapping="Wrap" Foreground="#A1A1AA" FontSize="16"/>
           <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="280" MinWidth="160"/>
+              <ColumnDefinition Width="6"/>
+              <ColumnDefinition Width="*" MinWidth="220"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Grid.Column="0" Margin="0,0,4,0">
+              <TextBlock DockPanel.Dock="Top" Text="文件夹（不按标签隐藏）" FontWeight="Bold" Margin="4,0,4,8" Foreground="#F5F5F5"/>
+              <TreeView x:Name="FilterFolderTree"
+                        BorderBrush="#2A2A2A"
+                        Background="#181818"
+                        Foreground="#F5F5F5"
+                        ItemTemplate="{StaticResource DirectoryNodeTemplate}"
+                        ItemContainerStyle="{StaticResource DirectoryTreeItem}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+            <Grid Grid.Column="2">
             <ListView x:Name="DirectoryList" Background="#181818" Foreground="#F5F5F5" BorderBrush="#2A2A2A" MouseDoubleClick="DirectoryList_MouseDoubleClick">
               <ListView.Resources>
                 <Style TargetType="GridViewColumnHeader">
@@ -104,45 +171,31 @@
                        Margin="32"
                        Foreground="#A1A1AA"
                        Visibility="Collapsed"/>
+            </Grid>
           </Grid>
         </DockPanel>
 
         <Grid x:Name="BrowserPage" Visibility="Collapsed">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="280"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="280" MinWidth="160"/>
+            <ColumnDefinition Width="6"/>
+            <ColumnDefinition Width="*" MinWidth="220"/>
           </Grid.ColumnDefinitions>
 
-          <DockPanel Grid.Column="0" Margin="0,0,12,0">
+          <DockPanel Grid.Column="0" Margin="0,0,4,0">
             <TextBlock DockPanel.Dock="Top" Text="文件夹（点箭头或双击展开，不会过滤）" FontWeight="Bold" Margin="4,0,4,8" Foreground="#F5F5F5"/>
-            <TreeView x:Name="FolderTree" BorderBrush="#2A2A2A" Background="#181818" Foreground="#F5F5F5">
-              <TreeView.ItemTemplate>
-                <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                  <Border x:Name="Head" Background="Transparent" Padding="4,3" CornerRadius="4">
-                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" Foreground="#F5F5F5"/>
-                  </Border>
-                  <HierarchicalDataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                      <Setter TargetName="Head" Property="Background" Value="#1D4ED8"/>
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
-                      <Setter TargetName="Head" Property="Opacity" Value="0.65"/>
-                    </DataTrigger>
-                  </HierarchicalDataTemplate.Triggers>
-                </HierarchicalDataTemplate>
-              </TreeView.ItemTemplate>
-              <TreeView.ItemContainerStyle>
-                <Style TargetType="TreeViewItem">
-                  <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                  <Setter Property="Foreground" Value="#F5F5F5"/>
-                  <Setter Property="Padding" Value="1"/>
-                  <EventSetter Event="PreviewMouseLeftButtonDown" Handler="FolderTreeItem_PreviewMouseLeftButtonDown"/>
-                </Style>
-              </TreeView.ItemContainerStyle>
-            </TreeView>
+            <TreeView x:Name="FolderTree"
+                      BorderBrush="#2A2A2A"
+                      Background="#181818"
+                      Foreground="#F5F5F5"
+                      ItemTemplate="{StaticResource DirectoryNodeTemplate}"
+                      ItemContainerStyle="{StaticResource DirectoryTreeItem}"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
           </DockPanel>
 
-          <DockPanel Grid.Column="1">
+          <GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitter}"/>
+
+          <DockPanel Grid.Column="2">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
               <Button x:Name="SelectAllButton"
                       DockPanel.Dock="Right"

@@ -220,6 +220,7 @@ public partial class MainWindow
             TagListPanel.Children.Add(CreateCategoryBlock(group, selection));
 
         UpdateToolButtons();
+        RebuildDirectoryChips();
     }
 
     private void UpdateToolButtons()

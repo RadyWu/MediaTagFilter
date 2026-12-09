@@ -64,12 +64,81 @@ public partial class MainWindow
                 ? "本地磁盘 (" + letter + ")"
                 : volume.Label + " (" + letter + ")";
             var node = DirNode.Create(root, name);
+            node.ChipLookup = LookupDirectoryChips;
             node.ArmExpander();
+            node.RefreshChips();
             roots.Add(node);
         }
 
         _roots = roots;
         FolderTree.ItemsSource = _roots;
+        FilterFolderTree.ItemsSource = _roots;
+    }
+
+    private readonly Dictionary<string, List<TagChipVm>> _directoryChips = new(StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<TagChipVm> LookupDirectoryChips(string path)
+        => _directoryChips.TryGetValue(path, out var chips) ? chips : [];
+
+    private void RebuildDirectoryChips()
+    {
+        _directoryChips.Clear();
+        foreach (var tag in _store.GetTags())
+        {
+            IReadOnlyList<MediaAddress> addresses;
+            try
+            {
+                addresses = _store.GetAddresses(tag.Id, TagTarget.Directory);
+            }
+            catch (TagStoreException)
+            {
+                continue;
+            }
+
+            Brush background;
+            try
+            {
+                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tag.Color));
+                background.Freeze();
+            }
+            catch
+            {
+                background = Brushes.Gray;
+            }
+
+            var chip = new TagChipVm
+            {
+                Name = tag.Name,
+                Background = background,
+                Foreground = ForegroundFor(tag.Color)
+            };
+
+            foreach (var address in addresses)
+            {
+                var full = _volumeMap.TryToAbsolute(address);
+                if (full == null)
+                    continue;
+                try
+                {
+                    full = WindowsPath.NormalizeFull(full);
+                }
+                catch (TagStoreException)
+                {
+                    continue;
+                }
+
+                if (!_directoryChips.TryGetValue(full, out var list))
+                {
+                    list = [];
+                    _directoryChips[full] = list;
+                }
+
+                list.Add(chip);
+            }
+        }
+
+        foreach (var root in _roots)
+            root.RefreshChipsRecursive();
     }
 
     private async Task RefreshDirectoriesAsync()
@@ -170,6 +239,16 @@ public partial class MainWindow
             return;
         if (item.DataContext is not DirNode node || node.IsPlaceholder)
             return;
+
+        if (_page == Page.DirectoryFilter)
+        {
+            ClearDirectorySelection();
+            node.IsSelected = true;
+            if (e.ClickCount == 2)
+                node.IsExpanded = !node.IsExpanded;
+            e.Handled = true;
+            return;
+        }
 
         var ctrl = _page == Page.Tagging && Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (!ctrl)
