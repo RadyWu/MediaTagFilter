@@ -16,17 +16,16 @@ public partial class MainWindow
         if (_page != Page.Tagging)
             return;
 
-        var color = ColorCode.Suggestions[Random.Shared.Next(ColorCode.Suggestions.Count)];
         var keepCategory = _categorySelected && _selectedCategory.Length > 0;
         var keptCategory = _selectedCategory;
         var initialCategory = keepCategory ? keptCategory : "";
-        var result = Dialogs.EditTag(this, "新建标签", "", initialCategory, color, _store.GetCategories());
+        var result = Dialogs.EditTag(this, "新建标签", "", initialCategory, _store.GetCategories());
         if (result == null)
             return;
 
         try
         {
-            var tag = _store.CreateTag(result.Name, result.Category, result.Color);
+            var tag = _store.CreateTag(result.Name, result.Category);
             if (keepCategory)
             {
                 _categorySelected = true;
@@ -63,7 +62,7 @@ public partial class MainWindow
             _categorySelected = true;
             _currentTagId = null;
             RebuildTags();
-            Status("已新建标签分类「" + name.Trim() + "」。");
+            Status("已新建标签分类「" + name.Trim() + "」。点「分类颜色」可以更换颜色。");
         }
         catch (Exception ex)
         {
@@ -86,6 +85,35 @@ public partial class MainWindow
             _selectedCategory = name.Trim();
             RebuildTags();
             Status("已把标签分类改名为「" + name.Trim() + "」。");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void CategoryColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_categorySelected || _selectedCategory.Length == 0)
+            return;
+
+        ChangeCategoryColor(_selectedCategory);
+    }
+
+    private void ChangeCategoryColor(string category)
+    {
+        var current = _store.GetCategoryColor(category);
+        var title = category.Length == 0 ? "未分类的颜色" : "分类颜色";
+        var picked = Dialogs.PickColor(this, title, current);
+        if (picked == null || string.Equals(picked, current, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            _store.SetCategoryColor(category, picked);
+            AfterLibraryChanged();
+            var label = category.Length == 0 ? "未分类" : category;
+            Status("已修改「" + label + "」的颜色。里面的标签都会用这个颜色。");
         }
         catch (Exception ex)
         {
@@ -126,7 +154,7 @@ public partial class MainWindow
         if (tag == null)
             return;
 
-        var result = Dialogs.EditTag(this, "修改标签", tag.Name, tag.Category, tag.Color, _store.GetCategories());
+        var result = Dialogs.EditTag(this, "修改标签", tag.Name, tag.Category, _store.GetCategories());
         if (result == null)
             return;
 
@@ -135,8 +163,6 @@ public partial class MainWindow
             if (!string.Equals(result.Name.Trim(), tag.Name, StringComparison.Ordinal))
                 _store.RenameTag(tag.Id, result.Name);
             tag = _store.FindById(tag.Id) ?? tag;
-            if (!string.Equals(result.Color, tag.Color, StringComparison.OrdinalIgnoreCase))
-                _store.SetColor(tag.Id, result.Color);
             if (!string.Equals(result.Category, tag.Category, StringComparison.Ordinal))
                 _store.SetCategory(tag.Id, result.Category);
             AfterLibraryChanged();
@@ -220,7 +246,7 @@ public partial class MainWindow
             {
                 Text = _page == Page.Tagging
                     ? "还没有标签。点上面的「新建标签」。程序不会自带标签。"
-                    : "还没有标签。到「打tag」页新建。筛选页不能修改标签。",
+                    : "还没有标签。到「打标签」页新建。筛选页不能修改标签。",
                 Margin = new Thickness(8, 4, 8, 8),
                 FontSize = 16,
                 TextWrapping = TextWrapping.Wrap,
@@ -243,6 +269,7 @@ public partial class MainWindow
         NewTagButton.Visibility = tagging ? Visibility.Visible : Visibility.Collapsed;
         NewCategoryButton.Visibility = tagging ? Visibility.Visible : Visibility.Collapsed;
         RenameCategoryButton.Visibility = categorySelected ? Visibility.Visible : Visibility.Collapsed;
+        CategoryColorButton.Visibility = categorySelected ? Visibility.Visible : Visibility.Collapsed;
         DeleteCategoryButton.Visibility = categorySelected ? Visibility.Visible : Visibility.Collapsed;
         EditTagButton.Visibility = tagSelected ? Visibility.Visible : Visibility.Collapsed;
         DeleteTagButton.Visibility = tagSelected ? Visibility.Visible : Visibility.Collapsed;
@@ -251,7 +278,7 @@ public partial class MainWindow
         if (!tagging)
             CurrentTagText.Text = "点标签进行筛选。多个标签要同时满足。这里不能新建或修改标签。";
         else if (categorySelected)
-            CurrentTagText.Text = "正在选择的标签分类：" + _selectedCategory + "。可以重命名、删除，或拖动调整顺序。";
+            CurrentTagText.Text = "正在选择的标签分类：" + _selectedCategory + "。可以改颜色、重命名、删除，或拖动调整顺序。";
         else if (tagSelected)
             CurrentTagText.Text = "正在选择的标签：" + CurrentTag()!.Name + "。可以修改、删除，或拖到分类上。";
         else
@@ -263,6 +290,27 @@ public partial class MainWindow
         var display = group.Category.Length == 0 ? "未分类" : group.Category;
         var selected = _page == Page.Tagging && _categorySelected && _selectedCategory == group.Category && group.Category.Length > 0;
         var headerColor = "#2A2A2A";
+        var categoryColor = _store.GetCategoryColor(group.Category);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        titleRow.Children.Add(new Border
+        {
+            Width = 14,
+            Height = 14,
+            CornerRadius = new CornerRadius(3),
+            Background = BrushOf(categoryColor),
+            BorderBrush = BrushOf("#111111"),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = display,
+            FontSize = 16,
+            FontWeight = FontWeights.Bold,
+            Foreground = ForegroundFor(headerColor),
+            VerticalAlignment = VerticalAlignment.Center
+        });
         var header = new Border
         {
             Background = BrushOf(headerColor),
@@ -273,17 +321,17 @@ public partial class MainWindow
             Margin = new Thickness(8, 12, 8, 4),
             Cursor = _page == Page.Tagging && group.Category.Length > 0 ? Cursors.Hand : Cursors.Arrow,
             Tag = "category:" + group.Category,
-            Child = new TextBlock
-            {
-                Text = display,
-                FontSize = 16,
-                FontWeight = FontWeights.Bold,
-                Foreground = ForegroundFor(headerColor)
-            }
+            Child = titleRow
         };
         if (_page == Page.Tagging)
         {
             var categoryName = group.Category;
+            header.ToolTip = categoryName.Length == 0
+                ? "右键可以修改「未分类」的颜色。里面的标签都会用这个颜色。"
+                : "右键可以修改这个分类的颜色。";
+            var colorItem = new MenuItem { Header = "修改颜色" };
+            colorItem.Click += (_, _) => ChangeCategoryColor(categoryName);
+            header.ContextMenu = new ContextMenu { Items = { colorItem } };
             header.PreviewMouseLeftButtonDown += Reorder_MouseDown;
             header.PreviewMouseMove += Reorder_MouseMove;
             header.PreviewMouseLeftButtonUp += (_, _) =>
@@ -313,6 +361,7 @@ public partial class MainWindow
         };
         var mark = _page == Page.Tagging ? MarkState(tag, selection) : TagMarkState.NoSelection;
         var managing = _page == Page.Tagging && !_categorySelected && _currentTagId == tag.Id;
+        var color = _store.GetCategoryColor(tag.Category);
         var chosen = managing || filtered || mark == TagMarkState.All;
         var label = tag.Name;
         if (filtered || mark == TagMarkState.All)
@@ -326,13 +375,13 @@ public partial class MainWindow
             Style = (Style)FindResource("TagButton"),
             Tag = "tag:" + tag.Id,
             FontSize = 16,
-            Background = BrushOf(tag.Color),
-            Foreground = ForegroundFor(tag.Color),
+            Background = BrushOf(color),
+            Foreground = ForegroundFor(color),
             BorderBrush = chosen
                 ? Brushes.White
                 : mark == TagMarkState.Partial
                     ? new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A))
-                    : Darker(tag.Color),
+                    : Darker(color),
             BorderThickness = new Thickness(chosen ? 3 : mark == TagMarkState.Partial ? 2 : 1),
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {

@@ -12,7 +12,7 @@ public static class AppVersion
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion;
             if (string.IsNullOrWhiteSpace(info))
-                return "0.1.6";
+                return "0.1.7";
 
             var plus = info.IndexOf('+');
             return plus >= 0 ? info[..plus] : info;

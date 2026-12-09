@@ -67,7 +67,7 @@
       <StackPanel Orientation="Horizontal">
         <Button x:Name="TabDirectories" Content="目录过滤器" Style="{StaticResource TabButton}" Click="TabDirectories_Click" ToolTip="只列出带有所选标签的文件夹"/>
         <Button x:Name="TabFiles" Content="文件过滤器" Style="{StaticResource TabButton}" Click="TabFiles_Click" ToolTip="浏览任意文件夹，再按标签筛选里面的照片和视频"/>
-        <Button x:Name="TabTagging" Content="打tag" Style="{StaticResource TabButton}" Click="TabTagging_Click" ToolTip="给选中的文件夹或文件记录标签"/>
+        <Button x:Name="TabTagging" Content="打标签" Style="{StaticResource TabButton}" Click="TabTagging_Click" ToolTip="给选中的文件夹或文件记录标签"/>
       </StackPanel>
     </Border>
 
@@ -89,9 +89,10 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0">
             <WrapPanel>
-              <Button x:Name="NewTagButton" Content="新建标签" Click="CreateTag_Click" ToolTip="输入名称，选择标签分类和颜色。"/>
+              <Button x:Name="NewTagButton" Content="新建标签" Click="CreateTag_Click" ToolTip="输入名称，并选择标签分类。颜色使用该分类的颜色。"/>
               <Button x:Name="NewCategoryButton" Content="新建分类" Click="CreateCategory_Click"/>
               <Button x:Name="RenameCategoryButton" Content="重命名分类" Click="RenameCategory_Click" Visibility="Collapsed"/>
+              <Button x:Name="CategoryColorButton" Content="分类颜色" Click="CategoryColor_Click" Visibility="Collapsed" ToolTip="给当前分类选一个颜色。里面的标签都会用这个颜色。"/>
               <Button x:Name="DeleteCategoryButton" Content="删除分类" Click="DeleteCategory_Click" Visibility="Collapsed"/>
               <Button x:Name="EditTagButton" Content="修改标签" Click="EditTag_Click" Visibility="Collapsed"/>
               <Button x:Name="DeleteTagButton" Content="删除标签" Click="DeleteTag_Click" Visibility="Collapsed"/>

@@ -161,14 +161,15 @@ public sealed class TagStoreTests
         var dirBytes = File.ReadAllBytes(dirPath);
         var fileBytes = File.ReadAllBytes(filePath);
 
-        store.SetColor(tag.Id, "#ab12cd");
         store.SetCategory(tag.Id, " 外出 ");
+        store.SetCategoryColor("外出", "#ab12cd");
 
         Assert.Equal(dirBytes, File.ReadAllBytes(dirPath));
         Assert.Equal(fileBytes, File.ReadAllBytes(filePath));
         var updated = store.FindById(tag.Id)!;
-        Assert.Equal("#AB12CD", updated.Color);
+        Assert.Equal(tag.Color, updated.Color);
         Assert.Equal("外出", updated.Category);
+        Assert.Equal("#AB12CD", store.GetCategoryColor(updated.Category));
 
         var index = File.ReadAllText(System.IO.Path.Combine(temp.Path, "index.xml"));
         Assert.Contains("#AB12CD", index);
@@ -297,7 +298,7 @@ public sealed class TagStoreTests
         var store = TagStore.Open(temp.Path);
         var tag = store.CreateTag("风景");
         store.AddAddresses(tag.Id, TagTarget.File, [new MediaAddress("AABBCCDD", "a.jpg")]);
-        store.SetColor(tag.Id, "#010203");
+        store.SetCategoryColor("", "#010203");
 
         Assert.Empty(Directory.GetFiles(temp.Path, "*.tmp", SearchOption.AllDirectories));
     }

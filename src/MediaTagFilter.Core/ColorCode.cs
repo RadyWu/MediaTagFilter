@@ -11,10 +11,56 @@ public static class ColorCode
         "#92A8D1", "#307FE2", "#5A5B9F", "#A888D8", "#8246AF", "#AD5E99"
     ];
 
+    /// <summary>
+    /// 没有分类的标签共用的默认颜色。偏中性，深色界面上用白字仍看得清。
+    /// </summary>
+    public const string Uncategorized = "#71717A";
+
     public static IReadOnlyList<string> Suggestions => Palette;
 
     public static string DefaultFor(int index)
         => Palette[Math.Abs(index) % Palette.Length];
+
+    /// <summary>
+    /// 从一组已有颜色里选出分类颜色。出现次数最多的优先；次数相同则用先出现的那个。
+    /// 没有可用颜色时，按序号从 30 色色板里取。
+    /// </summary>
+    public static string ChooseForGroup(IEnumerable<string?> colors, int paletteIndex)
+    {
+        var counts = new List<(string Color, int Count)>();
+        foreach (var raw in colors)
+        {
+            if (!TryNormalize(raw, out var color))
+                continue;
+
+            var found = -1;
+            for (var i = 0; i < counts.Count; i++)
+            {
+                if (counts[i].Color.Equals(color, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = i;
+                    break;
+                }
+            }
+
+            if (found < 0)
+                counts.Add((color, 1));
+            else
+                counts[found] = (color, counts[found].Count + 1);
+        }
+
+        if (counts.Count == 0)
+            return DefaultFor(paletteIndex);
+
+        var best = 0;
+        for (var i = 1; i < counts.Count; i++)
+        {
+            if (counts[i].Count > counts[best].Count)
+                best = i;
+        }
+
+        return counts[best].Color;
+    }
 
     public static bool TryNormalize(string? color, out string normalized)
     {

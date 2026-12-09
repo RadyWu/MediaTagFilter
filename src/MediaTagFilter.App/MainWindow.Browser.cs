@@ -95,10 +95,11 @@ public partial class MainWindow
                 continue;
             }
 
+            var color = _store.GetCategoryColor(tag.Category);
             Brush background;
             try
             {
-                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tag.Color));
+                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
                 background.Freeze();
             }
             catch
@@ -110,7 +111,7 @@ public partial class MainWindow
             {
                 Name = tag.Name,
                 Background = background,
-                Foreground = ForegroundFor(tag.Color)
+                Foreground = ForegroundFor(color)
             };
 
             foreach (var address in addresses)
@@ -159,10 +160,11 @@ public partial class MainWindow
                 continue;
             }
 
+            var color = _store.GetCategoryColor(tag.Category);
             Brush background;
             try
             {
-                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tag.Color));
+                background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
                 background.Freeze();
             }
             catch
@@ -174,7 +176,7 @@ public partial class MainWindow
             {
                 Name = tag.Name,
                 Background = background,
-                Foreground = ForegroundFor(tag.Color)
+                Foreground = ForegroundFor(color)
             };
 
             foreach (var address in addresses)
@@ -266,7 +268,7 @@ public partial class MainWindow
             DirectoryList.ItemsSource = rows;
             DirectoryEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             DirectoryEmpty.Text = tagIds.Count == 0
-                ? "还没有打过标签的文件夹。到「打tag」页给文件夹写上标签后再回来。"
+                ? "还没有打过标签的文件夹。到「打标签」页给文件夹写上标签后再回来。"
                 : "没有同时带有这些标签的文件夹。点「重置」可以看全部已标记的文件夹。";
             Status("显示 " + rows.Count + " 个文件夹" + (tagIds.Count > 0 ? "（同时带有 " + tagIds.Count + " 个标签）" : ""));
         }

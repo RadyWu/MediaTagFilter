@@ -3,7 +3,7 @@ using MediaTagFilter.Core;
 
 namespace MediaTagFilter;
 
-internal sealed record TagEditorResult(string Name, string Category, string Color);
+internal sealed record TagEditorResult(string Name, string Category);
 
 internal static class Dialogs
 {
@@ -39,15 +39,12 @@ internal static class Dialogs
         string title,
         string name,
         string category,
-        string color,
         IReadOnlyList<string> categories)
     {
         var window = NewWindow(owner, title, 480);
         var nameBox = Input(name);
         var chosenCategory = category;
-        var chosenColor = color;
         var categoryPanel = new WrapPanel { Margin = new Thickness(16, 4, 16, 8) };
-        var swatches = new WrapPanel { Margin = new Thickness(16, 4, 16, 8) };
 
         void RefreshCategories()
         {
@@ -79,12 +76,51 @@ internal static class Dialogs
             }
         }
 
-        void RefreshColors()
+        RefreshCategories();
+
+        TagEditorResult? result = null;
+        var save = ActionButton("保存");
+        var cancel = ActionButton("取消");
+        cancel.IsCancel = true;
+        save.Click += (_, _) =>
+        {
+            result = new TagEditorResult(nameBox.Text, chosenCategory);
+            window.DialogResult = true;
+        };
+
+        window.Content = Stack(
+            nameBox,
+            Note("标签分类", new Thickness(16, 4, 16, 0)),
+            categoryPanel,
+            Note("颜色跟着分类走。同一分类里的标签颜色相同。", new Thickness(16, 0, 16, 0)),
+            Buttons(save, cancel));
+        window.Loaded += (_, _) =>
+        {
+            nameBox.Focus();
+            nameBox.SelectAll();
+        };
+        return window.ShowDialog() == true ? result : null;
+    }
+
+    public static string? PickColor(Window owner, string title, string current)
+    {
+        var window = NewWindow(owner, title, 480);
+        var chosen = current;
+        var swatches = new WrapPanel { Margin = new Thickness(16, 8, 16, 8) };
+
+        void Refresh()
         {
             swatches.Children.Clear();
-            foreach (var sample in ColorCode.Suggestions)
+            var samples = new List<string>(ColorCode.Suggestions);
+            if (ColorCode.TryNormalize(current, out var normalized)
+                && samples.All(sample => !string.Equals(sample, normalized, StringComparison.OrdinalIgnoreCase)))
             {
-                var selected = string.Equals(sample, chosenColor, StringComparison.OrdinalIgnoreCase);
+                samples.Insert(0, normalized);
+            }
+
+            foreach (var sample in samples)
+            {
+                var selected = string.Equals(sample, chosen, StringComparison.OrdinalIgnoreCase);
                 var chip = new Button
                 {
                     Width = 36,
@@ -98,38 +134,27 @@ internal static class Dialogs
                 var picked = sample;
                 chip.Click += (_, _) =>
                 {
-                    chosenColor = picked;
-                    RefreshColors();
+                    chosen = picked;
+                    Refresh();
                 };
                 swatches.Children.Add(chip);
             }
         }
 
-        RefreshCategories();
-        RefreshColors();
-
-        TagEditorResult? result = null;
+        Refresh();
+        string? result = null;
         var save = ActionButton("保存");
         var cancel = ActionButton("取消");
         cancel.IsCancel = true;
         save.Click += (_, _) =>
         {
-            result = new TagEditorResult(nameBox.Text, chosenCategory, chosenColor);
+            result = chosen;
             window.DialogResult = true;
         };
-
         window.Content = Stack(
-            nameBox,
-            Note("标签分类", new Thickness(16, 4, 16, 0)),
-            categoryPanel,
-            Note("颜色", new Thickness(16, 0, 16, 0)),
+            Note("这个分类里的标签都会使用这个颜色。", new Thickness(16, 16, 16, 0)),
             swatches,
             Buttons(save, cancel));
-        window.Loaded += (_, _) =>
-        {
-            nameBox.Focus();
-            nameBox.SelectAll();
-        };
         return window.ShowDialog() == true ? result : null;
     }
 

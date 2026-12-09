@@ -6,13 +6,16 @@ namespace MediaTagFilter.Core;
 /// 程序目录里的标签库。
 /// 打开时只读主索引 data/index.xml。
 /// 每个标签的目录地址在 data/tags/名称.dirs.xml，文件地址在 data/tags/名称.files.xml。
-/// 改颜色、标签分类或显示顺序只改主索引。重命名会改主索引并重命名那两个文件，地址内容不变。
+/// 改分类颜色、标签分类或显示顺序只改主索引。重命名会改主索引并重命名那两个文件，地址内容不变。
+/// 颜色属于分类。同一分类里的标签在画面上使用同一个颜色。标签上留下的 color 不参与显示。
 /// </summary>
 public sealed class TagStore
 {
     private readonly object _gate = new();
     private readonly List<TagDefinition> _tags = [];
     private readonly List<string> _categories = [];
+    private readonly Dictionary<string, string> _categoryColors = new(StringComparer.OrdinalIgnoreCase);
+    private string _uncategorizedColor = ColorCode.Uncategorized;
     private readonly Dictionary<(string Id, TagTarget Target), HashSet<MediaAddress>> _cache = [];
     private readonly string _indexPath;
     private readonly string _tagsDirectory;
@@ -55,6 +58,21 @@ public sealed class TagStore
             return _categories.ToList();
     }
 
+    /// <summary>
+    /// 这个分类在画面上的颜色。空字符串是「未分类」。
+    /// </summary>
+    public string GetCategoryColor(string? category)
+    {
+        lock (_gate)
+            return CategoryColor(category);
+    }
+
+    public void SetCategoryColor(string? category, string color)
+    {
+        lock (_gate)
+            SetCategoryColorCore(category, color);
+    }
+
     public TagDefinition? FindById(string id)
     {
         lock (_gate)
@@ -67,10 +85,11 @@ public sealed class TagStore
     public TagDefinition CreateTag(string name)
         => CreateTag(name, null, null);
 
-    public TagDefinition CreateTag(string name, string? category, string? color)
+    public TagDefinition CreateTag(string name, string? category, string? color = null)
     {
+        _ = color;
         lock (_gate)
-            return CreateTagCore(name, category, color);
+            return CreateTagCore(name, category);
     }
 
     public void CreateCategory(string name)
@@ -119,12 +138,6 @@ public sealed class TagStore
     {
         lock (_gate)
             DeleteTagCore(id);
-    }
-
-    public void SetColor(string id, string color)
-    {
-        lock (_gate)
-            SetColorCore(id, color);
     }
 
     public void SetCategory(string id, string? category)
@@ -221,15 +234,25 @@ public sealed class TagStore
         }
 
         _categories.Clear();
+        _categoryColors.Clear();
+        var uncategorizedExplicit = false;
         var categoriesElement = root.Element("categories");
         if (categoriesElement != null)
         {
+            if (ColorCode.TryNormalize((string?)categoriesElement.Attribute("uncategorizedColor"), out var looseColor))
+            {
+                _uncategorizedColor = looseColor;
+                uncategorizedExplicit = true;
+            }
+
             foreach (var node in categoriesElement.Elements("category"))
             {
                 var categoryName = TagNameRules.NormalizeCategory((string?)node.Attribute("name"));
                 if (categoryName.Length == 0 || _categories.Any(item => item.Equals(categoryName, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 _categories.Add(categoryName);
+                if (ColorCode.TryNormalize((string?)node.Attribute("color"), out var categoryColor))
+                    _categoryColors[categoryName] = categoryColor;
             }
         }
 
@@ -239,16 +262,50 @@ public sealed class TagStore
                 _categories.Add(tag.Category);
         }
 
+        var assignColors = false;
+        for (var i = 0; i < _categories.Count; i++)
+        {
+            var categoryName = _categories[i];
+            if (_categoryColors.ContainsKey(categoryName))
+                continue;
+            var used = loaded
+                .Where(tag => tag.Category.Equals(categoryName, StringComparison.OrdinalIgnoreCase))
+                .Select(tag => tag.Color);
+            _categoryColors[categoryName] = ColorCode.ChooseForGroup(used, i);
+            assignColors = true;
+        }
+
+        if (!uncategorizedExplicit)
+        {
+            var loose = loaded.Where(tag => tag.Category.Length == 0).Select(tag => tag.Color).ToList();
+            var any = false;
+            foreach (var color in loose)
+            {
+                if (ColorCode.TryNormalize(color, out _))
+                {
+                    any = true;
+                    break;
+                }
+            }
+
+            _uncategorizedColor = any
+                ? ColorCode.ChooseForGroup(loose, _categories.Count)
+                : ColorCode.Uncategorized;
+            assignColors = true;
+        }
+
         _tags.Clear();
         _tags.AddRange(loaded);
         foreach (var category in _categories.Append(""))
             Renumber(category);
+        if (assignColors)
+            SaveIndex();
     }
 
     private TagDefinition CreateTagCore(string name)
-        => CreateTagCore(name, null, null);
+        => CreateTagCore(name, null);
 
-    private TagDefinition CreateTagCore(string name, string? category, string? color)
+    private TagDefinition CreateTagCore(string name, string? category)
     {
         var validated = TagNameRules.Normalize(name);
         if (_tags.Any(tag => tag.Name.Equals(validated, StringComparison.OrdinalIgnoreCase)))
@@ -261,13 +318,10 @@ public sealed class TagStore
         var addedCategory = false;
         if (normalizedCategory.Length > 0)
         {
-            addedCategory = _categories.All(item => !item.Equals(normalizedCategory, StringComparison.OrdinalIgnoreCase));
-            EnsureCategoryListed(normalizedCategory);
+            addedCategory = EnsureCategoryListed(normalizedCategory);
             normalizedCategory = _categories.First(item => item.Equals(normalizedCategory, StringComparison.OrdinalIgnoreCase));
         }
-        var chosenColor = string.IsNullOrWhiteSpace(color)
-            ? ColorCode.DefaultFor(_tags.Count)
-            : ColorCode.Normalize(color);
+        var chosenColor = CategoryColor(normalizedCategory);
         var definition = new TagDefinition(
             id,
             validated,
@@ -295,7 +349,10 @@ public sealed class TagStore
             {
                 _tags.RemoveAll(tag => tag.Id == id);
                 if (addedCategory)
+                {
                     _categories.Remove(normalizedCategory);
+                    _categoryColors.Remove(normalizedCategory);
+                }
                 throw;
             }
         }
@@ -392,21 +449,50 @@ public sealed class TagStore
         }
     }
 
-    private void SetColorCore(string id, string color)
+    private void SetCategoryColorCore(string? category, string color)
     {
-        var index = RequireIndex(id);
-        var tag = _tags[index];
-        var normalized = ColorCode.Normalize(color);
-        _tags[index] = tag with { Color = normalized };
+        var normalized = TagNameRules.NormalizeCategory(category);
+        var chosen = ColorCode.Normalize(color);
+        if (normalized.Length == 0)
+        {
+            var previous = _uncategorizedColor;
+            _uncategorizedColor = chosen;
+            try
+            {
+                SaveIndex();
+            }
+            catch
+            {
+                _uncategorizedColor = previous;
+                throw;
+            }
+
+            return;
+        }
+
+        var index = RequireCategory(normalized);
+        var key = _categories[index];
+        var previousColor = _categoryColors[key];
+        _categoryColors[key] = chosen;
         try
         {
             SaveIndex();
         }
         catch
         {
-            _tags[index] = tag;
+            _categoryColors[key] = previousColor;
             throw;
         }
+    }
+
+    private string CategoryColor(string? category)
+    {
+        var normalized = TagNameRules.NormalizeCategory(category);
+        if (normalized.Length == 0)
+            return _uncategorizedColor;
+        if (_categoryColors.TryGetValue(normalized, out var color))
+            return color;
+        throw new TagStoreException("找不到这个标签分类。");
     }
 
     private void SetCategoryCore(string id, string? category)
@@ -528,9 +614,14 @@ public sealed class TagStore
     private void SaveIndex()
     {
         var root = new XElement("tagIndex", new XAttribute("version", "1"));
-        var categories = new XElement("categories");
+        var categories = new XElement("categories", new XAttribute("uncategorizedColor", _uncategorizedColor));
         foreach (var category in _categories)
-            categories.Add(new XElement("category", new XAttribute("name", category)));
+        {
+            categories.Add(new XElement(
+                "category",
+                new XAttribute("name", category),
+                new XAttribute("color", CategoryColor(category))));
+        }
         root.Add(categories);
 
         foreach (var tag in OrderedTags())
@@ -678,7 +769,9 @@ public sealed class TagStore
         var validated = TagNameRules.NormalizeCategoryName(name);
         if (_categories.Any(item => item.Equals(validated, StringComparison.OrdinalIgnoreCase)))
             throw new TagStoreException("已经有同名标签分类。");
+        var color = NextCategoryColor();
         _categories.Add(validated);
+        _categoryColors[validated] = color;
         try
         {
             SaveIndex();
@@ -686,6 +779,7 @@ public sealed class TagStore
         catch
         {
             _categories.RemoveAt(_categories.Count - 1);
+            _categoryColors.Remove(validated);
             throw;
         }
     }
@@ -701,7 +795,10 @@ public sealed class TagStore
             return;
 
         var previous = _categories[index];
+        var color = _categoryColors[previous];
+        _categoryColors.Remove(previous);
         _categories[index] = validated;
+        _categoryColors[validated] = color;
         for (var i = 0; i < _tags.Count; i++)
         {
             if (_tags[i].Category == previous)
@@ -714,7 +811,9 @@ public sealed class TagStore
         }
         catch
         {
+            _categoryColors.Remove(validated);
             _categories[index] = previous;
+            _categoryColors[previous] = color;
             for (var i = 0; i < _tags.Count; i++)
             {
                 if (_tags[i].Category == validated)
@@ -729,8 +828,10 @@ public sealed class TagStore
     {
         var index = RequireCategory(name);
         var previous = _categories[index];
+        var color = _categoryColors[previous];
         var snapshots = _tags.ToList();
         _categories.RemoveAt(index);
+        _categoryColors.Remove(previous);
         var order = NextOrder("");
         for (var i = 0; i < _tags.Count; i++)
         {
@@ -747,6 +848,7 @@ public sealed class TagStore
         catch
         {
             _categories.Insert(index, previous);
+            _categoryColors[previous] = color;
             _tags.Clear();
             _tags.AddRange(snapshots);
             throw;
@@ -835,10 +937,30 @@ public sealed class TagStore
         }
     }
 
-    private void EnsureCategoryListed(string name)
+    private bool EnsureCategoryListed(string name)
     {
-        if (_categories.All(item => !item.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            _categories.Add(name);
+        if (_categories.Any(item => item.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var color = NextCategoryColor();
+        _categories.Add(name);
+        _categoryColors[name] = color;
+        return true;
+    }
+
+    private string NextCategoryColor()
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var color in _categoryColors.Values)
+            used.Add(color);
+        used.Add(_uncategorizedColor);
+        foreach (var sample in ColorCode.Suggestions)
+        {
+            if (!used.Contains(sample))
+                return sample;
+        }
+
+        return ColorCode.DefaultFor(_categories.Count);
     }
 
     private int NextOrder(string category)
